@@ -14,7 +14,7 @@ from sr72 import catmull, blade_ring, rect_duct, smooth, hinged_ring, attach
 GROUND = -2150.0
 NAC_Y = 1450.0
 AX_Z = -500.0   # góndolas bajas, como en el tres vistas (Wikimedia Commons, CC BY 3.0)
-FAN_X = -2600.0
+FAN_X = -3200.0   # toberas al ras de la cola, como en el plano
 PIVOT = (-700.0, 2720.0)   # pivote del ala (x, y)
 WING_Z = 420.0             # plano del guante y del ala: por encima del lomo de las góndolas, para que el ala barra sin tocarlas
 
@@ -152,14 +152,15 @@ def build_f14(M, root, meta, log=lambda msg: None):
     # ── cuerpo central plano ("pancake") entre las góndolas, del final del fuselaje delantero a la cola ──
     def pancake(x):
         # llega hasta el eje de las góndolas y luego se recorta con ellas; su lomo queda por debajo del de las góndolas
-        w = 900 + 550 * smooth(2600, 600, x) - 650 * smooth(-6400, -7800, x)
-        h = 260 + 80 * smooth(2400, 600, x) - 80 * smooth(-5000, -7800, x)
+        # por detrás de las toberas sigue la cola plana central ("beaver tail") hasta 9,6 m
+        w = 900 + 550 * smooth(2600, 600, x) - 650 * smooth(-6400, -7800, x) - 480 * smooth(-8800, -9600, x)
+        h = 260 + 80 * smooth(2400, 600, x) - 80 * smooth(-5000, -7800, x) - 150 * smooth(-8800, -9600, x)
         return [(x, w * math.copysign(abs(math.cos(t)) ** (2 / 4), math.cos(t)), 120 + h * math.copysign(abs(math.sin(t)) ** (2 / 2.5), math.sin(t))) for t in [TAU * k / 48 for k in range(48)]]
-    pan = loft("pan", [pancake(x) for x in range(2600, -8801, -400)], M["skin"], uvscale=4000, caps=True)
+    pan = loft("pan", [pancake(x) for x in range(2600, -9601, -400)], M["skin"], uvscale=4000, caps=True)
 
     def nacelle_rows(side, inset=0.0):
         rows = []
-        for x in range(3400, -7801, -400):
+        for x in range(3400, -8401, -400):
             w = 560 + 120 * smooth(2400, 600, x) - 60 * smooth(-5000, -7800, x) - inset
             h = 640 + 80 * smooth(2400, 600, x) - 80 * smooth(-5000, -7800, x) - inset
             p = 6 - 4 * smooth(-1500, -6000, x)
@@ -198,7 +199,7 @@ def build_f14(M, root, meta, log=lambda msg: None):
             glove.append([(le - x, side * y, WING_Z + z) for x, z in naca_cut(le - te, t)])
         gl = loft(f"glove{side}", glove, M["skin"], caps=True, uvscale=4000)
         boolean_cut(gl, [loft(f"glcut{side}", nacelle_rows(side, 6), None, caps=True)])
-        boolean_cut(gl, [loft(f"glpan{side}", [pancake(x) for x in range(2600, -8801, -400)], None, caps=True)])   # ni dentro del cuerpo central
+        boolean_cut(gl, [loft(f"glpan{side}", [pancake(x) for x in range(2600, -9601, -400)], None, caps=True)])   # ni dentro del cuerpo central
         part(f"guante.{tagname}", [gl], "airframe", 4, (0, side * 2200, 600), f"Guante {tagname}", path="v")
     for side, tagname in ((1, "izquierda"), (-1, "derecha")):
         # ala dibujada a 20° de flecha; el visor la gira sobre el pivote hasta 68°
