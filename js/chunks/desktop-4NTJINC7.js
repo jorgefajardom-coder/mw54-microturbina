@@ -1,4 +1,4 @@
-import{a as d}from"./chunk-FBWQCMRM.js";import{a as l}from"./chunk-TL5O2S3B.js";import"./chunk-7TC4HGFL.js";import{g as c}from"./chunk-RCVZQTZN.js";import"./chunk-ZCFSV4BE.js";import"./chunk-5FCEOBAF.js";import"./chunk-VC46IEJQ.js";var o=r=>document.getElementById(r);async function u(r){document.body.insertAdjacentHTML("beforeend",`<div class="ui" id="controls">
+import{a as d}from"./chunk-KGNXBO7M.js";import{a as l}from"./chunk-TL5O2S3B.js";import"./chunk-3L6JXJ6O.js";import{g as c}from"./chunk-RCVZQTZN.js";import"./chunk-53Y7XCCD.js";import"./chunk-5FCEOBAF.js";import"./chunk-VC46IEJQ.js";var o=r=>document.getElementById(r);async function u(r){document.body.insertAdjacentHTML("beforeend",`<div class="ui" id="controls">
       <button id="explode">Despiece</button>
       <button id="run"><span class="lamp"></span><span>Arrancar</span></button>
       <label class="chip">Gas <input id="throttle" type="range" min="0" max="100" value="60" aria-label="Palanca de gas"></label>
