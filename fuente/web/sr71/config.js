@@ -64,7 +64,7 @@ export default {
   },
   // boca del eyector ≈ 0,62 m de radio: r · 0,62 (lo que mide la llama al salir) = radio de la boca
   plumes: [4400, -4400].map((y) => ({ at: [-13950, y, 0], length: 14, r: 1.0, tail: 0.5 })),
-  cut: { z: 3.3, pos: [-5, -1.6, 25], target: [-5.5, -0.4, 3.3] },
+  cut: { z: 4.4, pos: [-5.8, -1.45, 26.1], target: [-6.3, -0.25, 4.4] },
   // vuelo: superficie alar, masa en vuelo, alargamiento, Oswald y resistencia (los de Aerodinámica)
   fly: { S: 167, m: 50000, AR: 1.7, e: 0.7, cd0: 0.011, engines: 2, vref: 95, length: 32.7 },
   flow: {

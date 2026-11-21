@@ -34,7 +34,7 @@ def door_angles(n, w, keep=0.45, fin=0.0):
 ST = [
     (16000, 30, 10, 10, -560), (14500, 700, 130, 100, -420), (12000, 1500, 470, 560, -290), (9000, 2200, 810, 800, -60),
     (6000, 2700, 860, 850, 0), (2000, 2900, 830, 850, 0), (-2000, 2800, 800, 850, 0), (-6000, 2700, 740, 800, 0),
-    (-10000, 2600, 640, 760, 0), (-14000, 2500, 520, 550, 30), (-16700, 1600, 420, 200, 120),
+    (-10000, 2600, 640, 760, 0), (-14000, 2500, 520, 550, 30), (-16700, 600, 420, 200, 120),
 ]
 
 
@@ -236,7 +236,7 @@ def build_sr71(M, root, meta, log=lambda msg: None):
     for side, tagname in ((1, "izquierda"), (-1, "derecha")):
         hole = lambda: lathe(f"hole{side}", frame((FACE_X, side * NAC_Y, NAC_Z), (-1, 0, 0)), HOLE, steps=64)
         for key, ys, fills, order, explode, title in (
-                ("ala", [1250, 1500, 2000, 2800, 3400, 3900], ((1250, 1500), (3400, 3900)), 4, (-4200, side * 2200, 0), "Ala interior"),
+                ("ala", [1100, 1500, 2000, 2800, 3400, 3900], ((1100, 1500), (3400, 3900)), 4, (-4200, side * 2200, 0), "Ala interior"),
                 ("ala.ext", [4900, 5380, 5700, 5950, 6100, 6300, 6700, 8100, 8470], ((4900, 6300), (8100, 8470)), 4, (0, side * 5000, 0), "Ala exterior")):
             wing = loft(f"wing{side}{key}", [wrow(y, side, 0, HINGE) for y in ys], [M["skin"], M["edge"]], caps=True, uvscale=4000, matof=lambda i, j: 1 if j <= 1 or j >= 43 else 0)
             fill = [loft(f"wf{side}{a}", [wrow(y, side, HINGE, 1) for y in ys if a <= y <= b], M["skin"], caps=True, uvscale=4000) for a, b in fills]
