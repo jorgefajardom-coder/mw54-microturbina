@@ -19,7 +19,7 @@ BOOM_Y = 1800.0   # eje de las vigas de cola
 # secciones medidas sobre el tres vistas de Lockheed Martin (af.mil): la panza va a ~0,9 m del suelo y la proa con
 # aristas es más ancha que un cono
 ST = [
-    (9500, 30, 10, 10, -330), (8600, 900, 240, 420, -310), (7200, 1450, 400, 720, -200), (5800, 1720, 520, 900, -80),
+    (9500, 30, 10, 10, -330), (8600, 900, 240, 420, -310), (7200, 1520, 400, 720, -200), (5800, 1800, 520, 900, -80),
     (4200, 2050, 680, 1040, -60), (3200, 2500, 820, 1080, -60), (1500, 3200, 700, 1050, -80), (-1500, 3400, 620, 1010, -100),
     (-4500, 3250, 620, 880, -120), (-6500, 2800, 620, 660, -150), (-8000, 2600, 620, 620, -150), (-8700, 2500, 600, 600, -150),
 ]
@@ -164,7 +164,7 @@ def build_f22(M, root, meta, log=lambda msg: None):
     # vigas de cola por fuera de los motores: llevan las derivas encima y los estabilizadores en su costado
     def boom(side, mat=None, inset=0.0):
         rows = []
-        for x in range(-3800, -8801, -500):
+        for x in list(range(-3800, -8001, -500)) + [-8500]:   # terminan delante del borde de salida del estabilizador, como en el plano
             f = smooth(-3800, -5000, x)
             w, zc, h = 120 + 230 * f - inset, -25, 100 + 225 * f - inset
             rows.append([(x, side * BOOM_Y + w * math.copysign(abs(math.cos(t)) ** (2 / 4), math.cos(t)), zc + h * math.copysign(abs(math.sin(t)) ** (2 / 4), math.sin(t))) for t in [TAU * j / 40 for j in range(40)]])
@@ -208,7 +208,8 @@ def build_f22(M, root, meta, log=lambda msg: None):
                 dx = -(420 * (z - zb) / (zt - zb) + 260 * (y - 1150) / (wy[1] - 1150)) if rake else 0.0
                 out.append((x + dx, side * y, z))
             return out
-        STA = ((4100, (1950, 2060), -1120, 120, True), (3400, (1930, 2030), -1110, 110, False), (2450, (1880, 1950), -1080, 90, False), (1500, (1780, 1820), -1040, 60, False))
+        # pared exterior medida en el plano: el labio empieza a 4,9 m del morro y la pared se sigue abriendo hasta el ala
+        STA = ((4400, (1700, 1800), -1120, 120, True), (3300, (1950, 2000), -1110, 110, False), (2300, (2050, 2100), -1080, 90, False), (1500, (2130, 2180), -1040, 60, False))
         outer = loft(f"inlet{side}", [ring(*st) for st in STA], M["skin"], uvscale=4000)
         inner = loft(f"inletin{side}", [ring(*st, inset=45) for st in STA], M["dark"], uvscale=4000)
         mouth = loft(f"inletlip{side}", [ring(*STA[0]), ring(*STA[0], inset=45)], M["skin"], uvscale=4000)
@@ -230,7 +231,7 @@ def build_f22(M, root, meta, log=lambda msg: None):
 
     # ── ala en diamante: 42° en el borde de ataque, borde de salida en flecha invertida ──
     LE = lambda y: 1300 - 0.9 * (y - 1600)
-    TE = lambda y: -6900 + 0.412 * (y - 1600)
+    TE = lambda y: -6926 + 0.353 * (y - 1600)   # la punta llega más atrás, como en el plano
     TT = lambda y: 0.05 - 0.012 * (y - 1600) / 5180
     DZ = lambda y: -150 - math.tan(math.radians(3.25)) * (y - 1600)
     HINGE = 0.8
@@ -258,7 +259,7 @@ def build_f22(M, root, meta, log=lambda msg: None):
     # ── estabilizadores enterizos ──
     # planta del plano: el borde de ataque asoma detrás del ala y el de salida es recto por dentro y en flecha
     # invertida por fuera
-    STAB = ((2150, -6700, -9800), (3105, -6600, -9800), (4520, -8060, -9050))
+    STAB = ((2150, -6700, -9800), (3105, -6600, -9800), (4520, -8060, -9250))
     for side, tagname in ((1, "izquierdo"), (-1, "derecho")):
         rows = [[(le - x, side * y, -150 + z) for x, z in naca_cut(le - te, 0.04)] for y, le, te in STAB]
         ob = part(f"estabilizador.{tagname}", [loft(f"stab{side}", rows, [M["skin"], M["edge"]], caps=True, uvscale=4000, matof=lambda i, j: 1 if j <= 1 or j >= 43 else 0)],
@@ -273,7 +274,7 @@ def build_f22(M, root, meta, log=lambda msg: None):
 
         def frow(h, le, c, a, b):
             return [(le - x, side * 1900 + y + cant * h, base + h) for x, y in naca_cut(c, 0.045, a, b)]
-        FIN = ((0, -3900, 3950), (2480, -4950, 1350))   # borde de salida en flecha hacia delante, como en el plano
+        FIN = ((0, -3690, 3880), (2480, -4990, 1233))   # borde de salida en flecha hacia delante, como en el plano
         part(f"deriva.{tagname}", [loft(f"fin{side}", [frow(h, le, c, 0, 0.7) for h, le, c in FIN], [M["skin"], M["edge"]], caps=True, uvscale=4000, matof=lambda i, j: 1 if j <= 1 or j >= 43 else 0)],
              "airframe", 7, (0, side * 1800, 2600), f"Deriva {tagname}")
         # el timón empieza un poco por encima de la viga para poder girar sin rozarla
