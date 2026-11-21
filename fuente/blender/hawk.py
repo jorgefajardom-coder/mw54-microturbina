@@ -14,19 +14,21 @@ from lib import (material, lathe, cylinder_between, box, tube_path, join, tag, f
 SPAN = 9390 / 7.0
 GROUND = -180.0
 ENGINE_TIP = (150.0, 0.0, 4.0)
-WZ = -52.0
+WZ = -30.0   # en la vista frontal el ala va 2,8 m (escala real) por debajo de la punta de la deriva
 # Insignia en la deriva (agujero negro con "SINGULARITY" en arco), 150 × 77 mm con la proporción de la imagen. El UV
 # de la deriva va centrado en x = −555, z = 60 (u = 0,5 + (−x − 555)/300, v = (z − 60)/190) y se refleja en la cara
 # derecha, para que el texto se lea bien por los dos lados.
 FIN_DECAL = (0.5 - 75 / 300, 0.5 + 75 / 300, (118 - 38.5 - 60) / 190, (118 + 38.5 - 60) / 190)
 
-# Fuselaje: (x, ancho, alto, centro z) de secciones superelípticas. Detrás de la cabina el lomo sube hasta la deriva
-# como en la silueta de tres vistas del Hawk T.1 (Wikimedia Commons); la panza queda donde estaba.
+# Fuselaje: (x, ancho, alto, centro z) de secciones superelípticas, medidas sobre la silueta de tres vistas del Hawk
+# T.1 (Wikimedia Commons) a 1:7: morro bajo, lomo alto que sigue a la cúpula hasta la deriva, panza honda bajo el ala
+# (con el aerofreno) y cola ancha.
 ST = [
-    (800, 2, 2, -6), (760, 34, 34, -4), (700, 62, 66, 0), (620, 90, 104, 6), (540, 110, 136, 12), (460, 120, 156, 16),
-    (400, 124, 163, 17), (330, 128, 168, 18), (260, 132, 186, 25), (180, 134, 191, 26.5), (100, 134, 189, 25.5),
-    (0, 130, 180, 22), (-60, 126, 172, 20), (-140, 118, 163, 18.5), (-260, 106, 146, 17), (-400, 90, 122, 17),
-    (-540, 74, 96, 18), (-680, 58, 74, 19), (-796, 50, 58, 20),
+    (800, 2, 2, -30), (760, 40, 34, -24), (700, 80, 60, -22), (620, 108, 98, -18), (540, 130, 128, -5),
+    (460, 134, 158, 10), (400, 134, 174, 18), (330, 134, 194, 28), (260, 134, 212, 38), (180, 136, 235, 48.5),
+    (100, 136, 282, 41), (0, 134, 318, 25), (-60, 134, 314, 21), (-140, 136, 302, 16), (-260, 142, 276, 11),
+    (-335, 152, 246, 15), (-400, 148, 200, 31), (-470, 146, 188, 27), (-540, 134, 182, 25), (-680, 104, 160, 10),
+    (-796, 70, 122, 16),
 ]
 P_EXP = 2.6
 N_SEC = 48
@@ -333,8 +335,12 @@ def build_cockpit(M, part):
     laterales, tablero delantero con visera, HUD y dos pantallas, tablero trasero sobre el respaldo del asiento
     delantero, dos asientos eyectables, y en cada puesto palanca, gases y pedales con su bisagra real."""
     FLOOR, TOPZ = 38.0, 87.0
-    X0, X1 = 546.0, 396.0
+    # puesto delantero 80 mm y trasero 195 mm más atrás que antes, bajo la cúpula larga del plano
+    X0, X1 = 466.0, 206.0
     inner = lambda x, z: skin_y(x, z) - 2.5
+    # el puesto del instructor va 40 mm más alto, como en el Hawk: debajo pasan el depósito y las líneas al motor
+    RISE = 40.0
+    fl = lambda x: 38.0 + RISE * smooth_step(362, 338, x)
 
     # cubeta: perfil en U que sigue la piel por dentro, de la visera al mamparo trasero
     rows = []
@@ -343,14 +349,13 @@ def build_cockpit(M, part):
         sec = superellipse(*section_at(x))
         walls = []
         for edge, sgn in ((sec[9], 1), (sec[16], -1)):
-            top = min(TOPZ, edge[2] - 2)
-            zs = [top] + [FLOOR + (top - FLOOR) * f for f in (0.75, 0.5, 0.25)]
+            top = min(TOPZ + fl(x) - FLOOR, edge[2] - 2)
+            zs = [top] + [fl(x) + (top - fl(x)) * f for f in (0.75, 0.5, 0.25)]
             walls.append([(x, sgn * min(inner(x, z), abs(edge[1]) - 1.5 if z > top - 1 else inner(x, z)), z) for z in zs])
-        floor = [(x, inner(x, FLOOR) * f, FLOOR) for f in (1.0, 0.5, 0.0, -0.5, -1.0)]
+        floor = [(x, inner(x, fl(x)) * f, fl(x)) for f in (1.0, 0.5, 0.0, -0.5, -1.0)]
         rows.append(walls[0] + floor + list(reversed(walls[1])))
     tub = loft("tub", rows, M["cockpit"], closed=False)
     # mamparo trasero y cubierta posterior (tortuga) hasta el final de la abertura de la cúpula
-    bulk = [(X1, inner(X1, z) * f, z) for z in (FLOOR, TOPZ) for f in (1, -1)]
     # pared del pozo de los pies: la propia sección en U de la cubeta en x = X0, cerrada como una cara
     fb = bmesh.new()
     fv = [fb.verts.new(p) for p in rows[0]]
@@ -361,17 +366,20 @@ def build_cockpit(M, part):
     bb = bmesh.new()
     bb.faces.new([bb.verts.new(p) for p in rows[-1]])
     bulkhead = to_object("bulkhead", bb, M["cockpit"], smooth=False)
-    deck = loft("deck", [[(x, inner(x, TOPZ - 1) * f, TOPZ - 1 + 3 * (1 - f * f)) for f in (1, 0.5, 0, -0.5, -1)] for x in (X1, 330)], M["cockpit"], closed=False)
+    DZ_ = TOPZ + RISE - 1
+    # más estrecha que la escotilla de encima, para salir hacia arriba sin rozar el fuselaje central
+    deck = loft("deck", [[(x, (inner(x, DZ_) - 8) * f, DZ_ + 3 * (1 - f * f)) for f in (1, 0.5, 0, -0.5, -1)] for x in (X1, 130)], M["cockpit"], closed=False)
     # consolas laterales con paneles de interruptores
     consoles = []
-    for xs, xe in ((536, 486), (462, 400)):
+    for xs, xe in ((456, 406), (267, 205)):
         for sgn in (1, -1):
             # el borde exterior se mide en lo alto de la consola (z = 66) y en su extremo delantero, el más estrecho: medido
             # a media altura y en el centro, la arista superior asomaba por fuera de la piel bajo el marco de la cúpula
-            yc = sgn * (inner(xs, 66) - 7)
-            consoles.append(box(f"con{xs}{sgn}", ((xs + xe) / 2, yc, 52), (xs - xe, 13, 28), M["console"], bevel=1))
+            d = fl(xs) - FLOOR
+            yc = sgn * (inner(xs, 66 + d) - 7)
+            consoles.append(box(f"con{xs}{sgn}", ((xs + xe) / 2, yc, 52 + d), (xs - xe, 13, 28), M["console"], bevel=1))
             for k in range(5):
-                consoles.append(cylinder_between(f"sw{xs}{sgn}{k}", ((xs - 12 - k * 13), yc, 66), ((xs - 12 - k * 13), yc, 68.5), 1.3, M["alu"], steps=10))
+                consoles.append(cylinder_between(f"sw{xs}{sgn}{k}", ((xs - 12 - k * 13), yc, 66 + d), ((xs - 12 - k * 13), yc, 68.5 + d), 1.3, M["alu"], steps=10))
 
     # tablero delantero con visera, dos pantallas y el HUD encima
     def panel(name, x, zb, zt, w, screens, hud=False):
@@ -398,11 +406,12 @@ def build_cockpit(M, part):
             g.data.transform(Matrix.Translation(c) @ Matrix.Rotation(math.radians(-tilt), 4, "Y") @ Matrix.Translation(-c))
             obs.append(g)
         return obs
-    front_panel = panel("fp", 533, 56, 76, 60, [M["pfd"], M["mfd"]], hud=True)
-    rear_panel = panel("rp", 472, 68, 86, 46, [M["pfd"], M["mfd"]])
+    front_panel = panel("fp", 453, 56, 76, 60, [M["pfd"], M["mfd"]], hud=True)
+    rear_panel = panel("rp", 277, 68 + RISE, 86 + RISE, 46, [M["pfd"], M["mfd"]])
 
     # asientos eyectables: cubo, cojín, respaldo, cabezal con el paracaídas y el asa amarilla entre las piernas
     def seat(name, x):
+        FLOOR = fl(x)
         obs = [box(f"{name}_pan", (x, 0, FLOOR + 8), (26, 30, 16), M["cockpit"], bevel=1.5),
                box(f"{name}_cush", (x + 1, 0, FLOOR + 17), (22, 26, 3), M["cushion"], bevel=1.2),
                box(f"{name}_back", (x - 14, 0, FLOOR + 30), (5, 30, 42), M["cockpit"], bevel=1.5),
@@ -417,10 +426,12 @@ def build_cockpit(M, part):
     part("cabina.cubeta", [tub, footwell, bulkhead, deck] + consoles, "airframe", 55, (0, 350, 200), "Cubeta de cabina con consolas", "airframe", path="v")
     part("cabina.tablero", front_panel, "airframe", 60, (0, 350, 200), "Tablero delantero con HUD y dos pantallas", "airframe", path="v")
     part("cabina.tablero_trasero", rear_panel, "airframe", 61, (0, 350, 200), "Tablero trasero", "airframe", path="v")
-    part("asientos", seat("s1", 498) + seat("s2", 430), "airframe", 56, (0, 350, 200), "Asientos eyectables", "airframe", path="v")
+    part("asientos", seat("s1", 418) + seat("s2", 235), "airframe", 56, (0, 350, 200), "Asientos eyectables", "airframe", path="v")
 
     # mandos de cada puesto, con la bisagra en su pie
-    for tagname, x in (("delantero", 498), ("trasero", 430)):
+    for tagname, x in (("delantero", 418), ("trasero", 235)):
+        FLOOR = fl(x)
+        d = FLOOR - 38.0
         sx = x + 20
         stick = part(f"palanca.{tagname}", [cylinder_between(f"st{x}", (sx, 0, FLOOR), (sx, 0, FLOOR + 3), 4, M["black"], steps=20),
                                             cylinder_between(f"sts{x}", (sx, 0, FLOOR + 2), (sx - 2, 0, FLOOR + 22), 1.1, M["alu"], steps=12),
@@ -432,13 +443,13 @@ def build_cockpit(M, part):
         set_pivot(stick, (sx, 0, FLOOR + 1.5))
         # separada de la pared para que la palanca gire sin rozarla, y con el pomo (a z ≈ 78, donde el fuselaje ya se
         # estrecha) dentro de la piel aun con la palanca adelantada: antes el pomo del puesto delantero salía por fuera
-        ty = min(inner(x, 58) - 14, inner(x + 8, 79) - 4)
-        thr = part(f"gases.{tagname}", [box(f"thb{x}", (x + 4, ty, 66.5), (14, 6, 2), M["alu"]),
-                                         cylinder_between(f"thl{x}", (x + 4, ty, 66), (x + 4, ty, 74), 0.9, M["alu"], steps=10),
-                                         box(f"thg{x}", (x + 4, ty - 0.5, 75.5), (4, 5, 4), M["black"], bevel=1.2)],
+        ty = min(inner(x, 58 + d) - 14, inner(x + 8, 79 + d) - 4)
+        thr = part(f"gases.{tagname}", [box(f"thb{x}", (x + 4, ty, 66.5 + d), (14, 6, 2), M["alu"]),
+                                         cylinder_between(f"thl{x}", (x + 4, ty, 66 + d), (x + 4, ty, 74 + d), 0.9, M["alu"], steps=10),
+                                         box(f"thg{x}", (x + 4, ty - 0.5, 75.5 + d), (4, 5, 4), M["black"], bevel=1.2)],
                    "airframe", 59, (0, 350, 200), f"Palanca de gases ({tagname})", "airframe", path="v", control="throttle", range=[-22, 22])
         thr["hinge"] = [0.0, 1.0, 0.0]
-        set_pivot(thr, (x + 4, ty, 66))
+        set_pivot(thr, (x + 4, ty, 66 + d))
         for sgn in (1, -1):
             px = x + 34
             ped = part(f"pedal.{tagname}.{'izq' if sgn > 0 else 'der'}", [cylinder_between(f"pa{x}{sgn}", (px, sgn * 8, FLOOR + 22), (px + 3, sgn * 8, FLOOR + 6), 0.9, M["alu"], steps=10),
@@ -482,12 +493,12 @@ def build_hawk(M, root, log=lambda msg: None):
     #    pintura en la propia piel ──
     TOP = set(range(9, 16))
     SIDE = {N_SEC - 1, 0, N_SEC // 2 - 1, N_SEC // 2}
-    CAN = (560, 330)
-    HATCH = (330, -60)     # empieza donde acaba la cabina: la MW54 y los equipos salen por arriba sin rozar la piel
+    CAN = (545, 127)       # cúpula larga del plano: del parabrisas al lomo, con el puesto de atrás más alto
+    HATCH = (200, -60)     # las mitades delanteras llegan hasta el puesto trasero; bajo la cúpula la escotilla son dos franjas     # empieza donde acaba la cabina: la MW54 y los equipos salen por arriba sin rozar la piel
     HTOP = set(range(6, 18))   # la escotilla es más ancha que la cabina: deja pasar la MW54 con su montura
     NOSE_WELL = (612, 450)
     BOT_R, BOT_L = (34, 35), (36, 37)
-    xs = sorted(set([r[0] for r in ST] + [CAN[0], CAN[1], HATCH[0], HATCH[1], NOSE_WELL[0], NOSE_WELL[1]]), reverse=True)
+    xs = sorted(set([r[0] for r in ST] + list(range(520, 140, -30)) + [CAN[0], CAN[1], HATCH[0], HATCH[1], NOSE_WELL[0], NOSE_WELL[1]]), reverse=True)
     secs = [superellipse(*section_at(x)) for x in xs]
 
     def in_range(i, a, b):
@@ -496,7 +507,7 @@ def build_hawk(M, root, log=lambda msg: None):
     def cheat(i, j):
         return 1 if j in SIDE and xs[i] <= 540 and xs[i + 1] >= -680 else 0
 
-    iF, iM = xs.index(330), xs.index(-60)
+    iF, iM = xs.index(HATCH[0]), xs.index(-60)
     nose_hole = lambda i, j: in_range(i, *NOSE_WELL) and j in BOT_R + BOT_L
     front = loft("fus_front", secs[:iF + 1], [M["paint"], M["orange"]], keep=lambda i, j: not (in_range(i, *CAN) and j in TOP) and not nose_hole(i, j), matof=cheat)
     i0, i1 = xs.index(NOSE_WELL[0]), xs.index(NOSE_WELL[1])
@@ -512,12 +523,14 @@ def build_hawk(M, root, log=lambda msg: None):
     rear = loft("fus_rear", secs[iM:], [M["paint"], M["orange"]], matof=lambda i, j: cheat(i + iM, j))
     nz = section_at(-796)
     nozzle = lathe("nozzle_ring", frame((-796, 0, nz[3]), (1, 0, 0)), [(0, 18), (0, 23.0), (6, 22.0), (6, 18)], M["paint_dark"], steps=48)
-    hatch = loft("hatch", [[s[k] for k in range(min(HTOP), max(HTOP) + 2)] for s in secs[xs.index(HATCH[0]):xs.index(HATCH[1]) + 1]], M["paint"], closed=False)
+    ih = xs.index(HATCH[0])
+    hatch = loft("hatch", [[s[k] for k in range(min(HTOP), max(HTOP) + 2)] for s in secs[ih:xs.index(HATCH[1]) + 1]], M["paint"], closed=False,
+                 keep=lambda i, j: not (in_range(i + ih, *CAN) and min(HTOP) + j in TOP))
     canopy_rows = []
     for x in [x for x in xs if CAN[0] >= x >= CAN[1]]:
         s = superellipse(*section_at(x))
         # cúpula alta como la del Hawk, con el puesto de atrás más elevado que el de delante
-        bulge = (34 + 8 * smooth_step(CAN[0] - 60, CAN[1] + 60, x)) * math.sin(math.pi * (CAN[0] - x) / (CAN[0] - CAN[1])) ** 0.7
+        bulge = 47 * math.sin(math.pi * (CAN[0] - x) / (CAN[0] - CAN[1])) ** 0.7
         row = []
         for k in range(min(TOP), max(TOP) + 2):
             t = (k - min(TOP)) / (max(TOP) + 1 - min(TOP))
@@ -528,18 +541,21 @@ def build_hawk(M, root, log=lambda msg: None):
     canopy = loft("canopy", canopy_rows, M["glass"], closed=False)
 
     # ── tomas de aire: forman parte del tramo central, abiertas a la cámara de admisión, borde en naranja ──
-    intakes = []
+    intakes, lips = [], {}
     for side in (1, -1):
         rows = []
-        for x, w, h, zc in ((318, 30, 66, 4), (300, 38, 78, 4), (200, 40, 82, 6), (90, 30, 70, 8), (-50, 6, 30, 10)):
+        # partida en x = 200: el labio va con la mitad delantera de su lado (que se abre hacia fuera) y el resto queda en
+        # el fuselaje central
+        for x, w, h, zc in ((240, 40, 74, 18), (222, 52, 88, 18), (200, 58.7, 88, 20.4), (150, 74, 88, 26), (60, 56, 70, 32), (-60, 8, 30, 26)):
             off = skin_y(x, zc) + w / 2 - 6
             rows.append(superellipse(x, w, h, zc, n=32, p=2.2, y0=side * off))
-        intakes.append(loft(f"intake{side}", rows, [M["paint"], M["orange"]], matof=lambda i, j: 1 if i == 0 else 0))
-        x, w, h, zc = 318, 30, 66, 4
+        lips[side] = [loft(f"intakelip{side}", rows[:3], [M["paint"], M["orange"]], matof=lambda i, j: 1 if i == 0 else 0)]
+        intakes.append(loft(f"intake{side}", rows[2:], M["paint"]))
+        x, w, h, zc = 240, 40, 74, 18
         off = skin_y(x, zc) + w / 2 - 6
         # conducto oscuro cerrado al fondo y con las caras hacia dentro: el visor dibuja solo la cara frontal, así que
         # un tubo abierto con las normales hacia fuera dejaba ver el fondo a través de la toma
-        mouth = loft(f"mouth{side}", [superellipse(x - d, w - k, h - k, zc, n=32, p=2.2, y0=side * off) for d, k in ((0, 1.5), (30, 3), (110, 5))], M["paint_dark"])
+        mouth = loft(f"mouth{side}", [superellipse(x - d, w - k, h - k, zc, n=32, p=2.2, y0=side * off) for d, k in ((0, 1.5), (18, 3), (34, 5))], M["paint_dark"])
         bm = bmesh.new()
         bm.from_mesh(mouth.data)
         back = min(v.co.x for v in bm.verts)
@@ -549,7 +565,7 @@ def build_hawk(M, root, log=lambda msg: None):
         bmesh.ops.reverse_faces(bm, faces=bm.faces)
         bm.to_mesh(mouth.data)
         bm.free()
-        intakes.append(mouth)
+        lips[side].append(mouth)
     # el fuselaje delantero se abre en dos mitades (como el molde de la maqueta) para dejar a la vista los equipos
     for half, (sgn, tagname) in enumerate(((1, "izquierda"), (-1, "derecha"))):
         piece = front.copy()
@@ -560,7 +576,7 @@ def build_hawk(M, root, log=lambda msg: None):
         bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.calc_center_median().y * sgn < 0], context="FACES")
         bm.to_mesh(piece.data)
         bm.free()
-        part("fuselaje.delantero" + (".b" if half else ""), [piece], "airframe", 62, (0, sgn * 160, 0), f"Fuselaje delantero, mitad {tagname}", "airframe")
+        part("fuselaje.delantero" + (".b" if half else ""), [piece] + lips[sgn], "airframe", 62, (0, sgn * 160, 0), f"Fuselaje delantero, mitad {tagname}", "airframe")
     bpy.data.objects.remove(front, do_unlink=True)
     part("fuselaje.central", [mid] + intakes, "airframe", 0, (0, 0, 0), "Fuselaje central con las tomas de aire", "airframe")
     part("fuselaje.trasero", [rear, nozzle], "airframe", 65, (-850, 0, 0), "Fuselaje trasero y tobera", "airframe")
@@ -571,7 +587,7 @@ def build_hawk(M, root, log=lambda msg: None):
     # ── alas: raíz ajustada a la piel, flecha de ~26°, perfil del 11 al 9 %, diedro de 2°;
     #    flaps y alerones cortados en su línea de bisagra; puntas en rojo de borde ──
     half = SPAN / 2
-    LE = lambda y: 150 - 0.53 * (y - 55)
+    LE = lambda y: 125 - 0.53 * (y - 55)
     CH = lambda y: 380 - 0.39 * (y - 55)
     TT = lambda y: 0.11 - 0.02 * (y - 55) / (half - 55)
     DZ = lambda y: math.tan(math.radians(2.0)) * (y - 55)
@@ -627,16 +643,16 @@ def build_hawk(M, root, log=lambda msg: None):
     # ── estabilizador monobloque (anhedral de 10°), con su eje al 25 % de la cuerda de raíz ──
     for side, tagname in ((1, "izquierdo"), (-1, "derecho")):
         rows = []
-        for y, le_x, c in ((None, -540, 160), (313, -700, 70)):
+        for y, le_x, c in ((None, -575, 185), (313, -738, 70)):
             row = []
             for x, z in naca_cut(c, 0.08):
                 wx = le_x - x
-                wz = 30 + z if y is None else 30 - math.tan(math.radians(10)) * (313 - 40) + z
+                wz = 75 + z if y is None else 75 - math.tan(math.radians(10)) * (313 - 40) + z
                 row.append((wx, side * (skin_y(wx, wz) + 0.3 if y is None else y), wz))
             rows.append(row)
         ob = part(f"estabilizador.{tagname}", [loft(f"tail{side}", rows, M["paint"], caps=True)], "airframe", 66, (-120, side * 260, 0), f"Estabilizador {tagname} (monobloque)", "airframe", control="elevator", range=[-18, 14])
         ob["hinge"] = [0.0, side * 1.0, 0.0]
-        set_pivot(ob, (-580, side * skin_y(-580, 30), 30))
+        set_pivot(ob, (-635, side * skin_y(-635, 75), 75))
 
     # ── deriva con la insignia horneada en su textura y el timón cortado en su bisagra ──
     def fin_rows(a, b, zs):
@@ -648,17 +664,17 @@ def build_hawk(M, root, log=lambda msg: None):
                 row.append((fx, y, skin_top(fx) + 0.25 if z is None else z))
             rows.append(row)
         return rows
-    FIN = ((None, -380, 360), (248, -605, 150))
+    FIN = ((None, -420, 298), (365, -660, 96))   # deriva del plano: punta a 3,99 m del suelo (escala real)
 
     def fin_uv(co, side):
-        u = 0.5 + (-co.x - 555) / 300
-        return (min(1, max(0, u if side >= 0 else 1 - u)), min(1, max(0, (co.z - 60) / 190)))
+        u = 0.5 + (-co.x - 590) / 300
+        return (min(1, max(0, u if side >= 0 else 1 - u)), min(1, max(0, (co.z - 150) / 190)))
     fin = loft("fin", fin_rows(0, 0.7, FIN), [M["fin"]], uvmap=fin_uv)
-    tipband = loft("finband", fin_rows(0, 1, ((248, -605, 150), (270, -620, 130))), M["glow"], caps=True)
+    tipband = loft("finband", fin_rows(0, 1, ((365, -660, 96), (385, -670, 84))), M["glow"], caps=True)
     part("deriva", [fin, tipband], "airframe", 67, (0, 0, 300), "Deriva con la insignia del agujero negro", "airframe")
-    ra = Vector((-380 - 0.7 * 360, 0, skin_top(-380 - 0.7 * 360)))
-    rb = Vector((-605 - 0.7 * 150, 0, 248))
-    rud = part("timon", [loft("rudder", fin_rows(0.703, 1, FIN), M["paint"], caps=True), hinge_nose("ruddern", ra, naca_t(0.7, 0.09) * 360, rb, naca_t(0.7, 0.09) * 150, M["paint"])], "airframe", 68, (-300, 0, 300), "Timón de dirección", "airframe", control="rudder", range=[-25, 25])
+    ra = Vector((-420 - 0.7 * 298, 0, skin_top(-420 - 0.7 * 298)))
+    rb = Vector((-660 - 0.7 * 96, 0, 365))
+    rud = part("timon", [loft("rudder", fin_rows(0.703, 1, FIN), M["paint"], caps=True), hinge_nose("ruddern", ra, naca_t(0.7, 0.09) * 298, rb, naca_t(0.7, 0.09) * 96, M["paint"])], "airframe", 68, (-300, 0, 300), "Timón de dirección", "airframe", control="rudder", range=[-25, 25])
     rud["hinge"] = list((rb - ra).normalized())
     set_pivot(rud, ra)
 
@@ -769,9 +785,10 @@ def install_systems(M, root, fittings, log=lambda msg: None):
     lines = [tube_path("tyg1", [(205, 26, TZ + 8), (148, 26, TZ + 8), (148, 0, TZ + 22), (158, 0, TZ + 22)], 1.6, M["tygon"], bend=5),
              tube_path("tyg2", [(177, -22.5, TZ + 22), (177, -44, TZ + 22), (350, -44, TZ + 11), (366, -28, TZ + 11), (380, -28, TZ + 11)], 1.4, M["tygon"], bend=6),
              tube_path("festo1", [(432, -28, TZ + 14), (444, -28, TZ + 14), (444, 30, TZ + 7), (430, 24, TZ + 7), (421, 24, TZ + 7)], 1.2, M["festo"], bend=5),
-             tube_path("festo2", [(399, 24, TZ + 7), (392, 24, TZ + 7), (386, 32, TZ + 7), (384, 34, 60), (220, 34, 62), tuple(fp + fn * 10), tuple(fp)], 1.2, M["festo"], bend=10),
+             # por el costado del depósito y suben bajo el suelo elevado del puesto trasero
+             tube_path("festo2", [(399, 24, TZ + 7), (392, 24, TZ + 7), (386, 45, TZ + 7), (300, 45, TZ + 7), (292, 45, 56), (220, 34, 62), tuple(fp + fn * 10), tuple(fp)], 1.2, M["festo"], bend=10),
              tube_path("gas1", [(530, 0, 15), (523, 0, 15), (523, 28, 8), (480, 34, 0), (392, 34, TZ + 6), (382, 22, TZ + 6), (375, 22, TZ + 6)], 0.9, M["gasline"], bend=5),
-             tube_path("gas2", [(355, 22, TZ + 6), (349, 22, TZ + 6), (343, 14, TZ + 6), (341, 14, 72), (220, 14, 72), tuple(gp + gn * 10), tuple(gp)], 0.9, M["gasline"], bend=8)]
+             tube_path("gas2", [(355, 22, TZ + 6), (349, 22, TZ + 6), (343, -46, TZ + 6), (300, -46, TZ + 6), (292, -46, 64), (260, 14, 66), (220, 14, 66), tuple(gp + gn * 10), tuple(gp)], 0.9, M["gasline"], bend=8)]
     # las líneas que suben hasta el motor salen primero; las de abajo, cuando ya no hay equipos encima y antes que las
     # bandejas sobre las que pasan
     part("lineas.motor", lines[3:4] + lines[5:6], "systems", 54.5, (0, -350, 200), "Líneas al motor: Festo de combustible y gas", "fuel", path="v")

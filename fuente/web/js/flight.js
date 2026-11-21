@@ -19,10 +19,10 @@ const WHEELS = [
   { p: new THREE.Vector3(-0.04, -0.18, -0.238) },
 ];
 // puntos que no deben tocar nada: morro, cola, deriva y puntas de ala (las ruedas y la panza son los que apoyan)
-const SKIN = [[0.78, 0, 0], [-0.8, 0.05, 0], [-0.68, 0.32, 0], [-0.12, 0.02, 0.67], [-0.12, 0.02, -0.67], [0.2, 0.1, 0]].map((p) => new THREE.Vector3(...p));
-const BELLY = [[0.5, -0.06, 0], [-0.3, -0.06, 0], [-0.04, -0.07, 0.24], [-0.04, -0.07, -0.24]].map((p) => ({ p: new THREE.Vector3(...p) }));
+const SKIN = [[0.78, -0.025, 0], [-0.8, 0.05, 0], [-0.72, 0.39, 0], [-0.12, 0.04, 0.67], [-0.12, 0.04, -0.67], [0.2, 0.19, 0]].map((p) => new THREE.Vector3(...p));
+const BELLY = [[0.5, -0.07, 0], [-0.3, -0.13, 0], [-0.04, -0.045, 0.24], [-0.04, -0.045, -0.24]].map((p) => ({ p: new THREE.Vector3(...p) }));
 // el Hawk 1:7: la célula por defecto. Los jets pasan la suya (jetAirframe) con sus datos y el aeródromo a su escala.
-export const HAWK = { AC, CL, CD, CM, CR, CN, WHEELS, SKIN, BELLY, world: 1, size: 1, vref: 22, ground: 0.185, eye: [0.486, 0.09], tips: [new THREE.Vector3(-0.12, 0.02, 0.67), new THREE.Vector3(-0.12, 0.02, -0.67)] };
+export const HAWK = { AC, CL, CD, CM, CR, CN, WHEELS, SKIN, BELLY, world: 1, size: 1, vref: 22, ground: 0.185, eye: [0.406, 0.1], tips: [new THREE.Vector3(-0.12, 0.04, 0.67), new THREE.Vector3(-0.12, 0.04, -0.67)] };
 
 // Célula de un avión a escala real a partir de sus datos (los de Aerodinámica) y de su modelo 3D: ruedas, morro, cola,
 // deriva y puntas de ala salen de la caja de cada pieza, no de números a mano. Coeficientes de un ala de ese

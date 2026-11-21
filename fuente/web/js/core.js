@@ -499,7 +499,7 @@ const VIEWS = {
   home: { pos: homeView(), target: new THREE.Vector3(0, -0.05, 0) },
   // primera persona: los ojos del piloto delantero (como la vista de cabina en vuelo), mirando al frente por encima del
   // tablero; el blanco queda a 3 cm, así arrastrar gira la cabeza sin salir del asiento
-  cockpit: { pos: new THREE.Vector3(0.486, 0.09, 0), target: new THREE.Vector3(0.516, 0.086, 0) },
+  cockpit: { pos: new THREE.Vector3(0.406, 0.1, 0), target: new THREE.Vector3(0.436, 0.096, 0) },
 };
 let camTween = null;
 let inCockpit = false;
