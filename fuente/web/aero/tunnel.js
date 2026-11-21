@@ -264,9 +264,33 @@ float value(ivec2 c) {
 }
 float solidAt(ivec2 c) { return texelFetch(MASK, clamp(c, ivec2(0), N - 1), 0).r; }
 const vec3 BG = vec3(.051, .059, .071), COLD = vec3(.498, .698, 1.), HOT = vec3(1., .541, .235);
+// cinco tonos con los colores del sitio: celeste pálido, azul, oscuro neutro, naranja y amarillo pálido; con dos tonos
+// y raíz cuadrada todo lo que no era casi cero se veía igual y el campo quedaba en manchas
 vec3 diverging(float v) {
   v = clamp(v, -1., 1.);
-  return v < 0. ? mix(vec3(.09, .1, .12), COLD, sqrt(-v)) : mix(vec3(.09, .1, .12), HOT, sqrt(v));
+  vec3 mid = vec3(.09, .1, .12);
+  if (v < 0.) { float a = -v; return a < .55 ? mix(mid, COLD, sqrt(a / .55)) : mix(COLD, vec3(.82, .93, 1.), (a - .55) / .45); }
+  return v < .55 ? mix(mid, HOT, sqrt(v / .55)) : mix(HOT, vec3(1., .9, .62), (v - .55) / .45);
+}
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+vec2 velAt(vec2 g) { vec4 m = at(ivec2(floor(g + .5))); return m.yz; }
+// textura de flujo (convolución a lo largo de las líneas de corriente): ruido fino arrastrado unas celdas en la
+// dirección local del aire, así se ve hacia dónde va en cada punto
+float lic(vec2 g) {
+  float sum = 0., wsum = 0.;
+  for (int dir = -1; dir <= 1; dir += 2) {
+    vec2 p = g;
+    for (int i = 0; i < 10; i++) {
+      vec2 v = velAt(p);
+      float l = length(v);
+      if (l < 1e-6 || solidAt(ivec2(floor(p + .5))) > .5) break;
+      float w = 1. - float(i) / 10.;
+      sum += hash(floor(p * 3.)) * w;
+      wsum += w;
+      p += float(dir) * v / l * .45;
+    }
+  }
+  return wsum > 0. ? sum / wsum : .5;
 }
 void main() {
   vec2 uv = (gl_FragCoord.xy - box.xy) / box.zw;
@@ -277,11 +301,26 @@ void main() {
   float v = mix(mix(value(c), value(c + ivec2(1, 0)), t.x), mix(value(c + ivec2(0, 1)), value(c + ivec2(1, 1)), t.x), t.y);
   float s = mix(mix(solidAt(c), solidAt(c + ivec2(1, 0)), t.x), mix(solidAt(c + ivec2(0, 1)), solidAt(c + ivec2(1, 1)), t.x), t.y);
   vec3 col;
-  if (field == 0) col = diverging((v - 1.) / .6);
-  else if (field == 1) col = diverging(v < 0. ? v / 1.5 : v);
-  else if (field == 2) col = diverging(v);
-  else col = mix(BG, vec3(.92, .94, .96), 1. - exp(-v * 22.));
+  float k;
+  if (field == 0) k = (v - 1.) / .6;
+  else if (field == 1) k = v < 0. ? v / 1.5 : v;
+  else k = v;
+  if (field < 3) {
+    col = diverging(k);
+    // isolíneas finas cada décima de la escala de color: dan la forma del campo y dónde cambia rápido
+    float iso = k * 10.;
+    float fw = max(fwidth(iso), 1e-4);
+    float line = 1. - min(abs(fract(iso - .5) - .5) / fw, 1.);
+    // donde las líneas quedarían a menos de ~2 píxeles (capa límite) se apagan, si no se empastaban en blanco
+    line *= 1. - smoothstep(.25, .55, fw);
+    col = mix(col, col * 1.45 + .04, line * .45);
+  } else col = mix(BG, vec3(.92, .94, .96), 1. - exp(-v * 22.));
+  // textura de flujo encima: hasta ±25 % de brillo según el ruido arrastrado por la corriente (el promedio de veinte
+  // muestras deja poco contraste, por eso se estira)
+  if (s < .5) col *= 1. + clamp((lic(g) - .5) * 2.4, -.5, .5) * .5;
   if (s > .5) col = mix(vec3(.36, .39, .43), vec3(.24, .26, .29), smoothstep(.5, 1., s));
+  // contorno claro del cuerpo
+  col = mix(col, vec3(.72, .76, .8), (1. - abs(s - .5) * 4.) * step(.25, s) * step(s, .75) * .8);
   o = vec4(col, 1.);
 }`;
 
