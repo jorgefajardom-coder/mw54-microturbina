@@ -15,9 +15,14 @@ GROUND = -2050.0
 NAC_Y = 4400.0
 NAC_Z = 0.0
 FACE_X = -3800.0   # cara del compresor (mundo)
-OUTER = [(-2300, 840), (-1000, 960), (2000, 980), (6000, 950), (8800, 880)]   # radio exterior de la góndola
+# las góndolas van con la toma hacia abajo: el eje sube 1,4° hacia atrás (en el perfil del plano el lomo de la góndola
+# sube hacia la cola mientras su panza sigue recta)
+TILT = math.radians(1.4)
+NAC_DIR = (-math.cos(TILT), 0.0, math.sin(TILT))
+# radio exterior de la góndola: fina en la toma y más gruesa atrás, como el lomo que sube en el perfil del plano
+OUTER = [(-2300, 800), (-1000, 880), (0, 935), (700, 945), (2000, 980), (3400, 1020), (4750, 1060), (6100, 1080), (8800, 1000)]
 # hueco que la góndola y el eyector abren en el ala: el ala llega hasta la piel de la góndola y no sigue por dentro
-HOLE = [(-4700, 0), (-4700, 830), (-2300, 834), (-1000, 954), (2000, 974), (6000, 944), (8800, 874), (8800, 920), (11800, 920), (11800, 0)]
+HOLE = [(-4700, 0), (-4700, 790)] + [(s_, r_ - 6) for s_, r_ in OUTER] + [(8800, 920), (11800, 920), (11800, 0)]
 
 
 def door_angles(n, w, keep=0.45, fin=0.0):
@@ -32,13 +37,13 @@ def door_angles(n, w, keep=0.45, fin=0.0):
 
 
 ST = [
-    (16000, 30, 10, 10, -560), (14500, 700, 130, 100, -420), (12000, 1500, 470, 560, -290), (9000, 2200, 810, 800, -60),
+    (16000, 30, 10, 10, -560), (14500, 700, 130, 100, -420), (12000, 1500, 600, 560, -290), (9000, 2200, 850, 800, -60),
     (6000, 2700, 860, 850, 0), (2000, 2900, 830, 850, 0), (-2000, 2800, 800, 850, 0), (-6000, 2700, 740, 800, 0),
     (-10000, 2600, 640, 760, 0), (-14000, 2500, 520, 550, 30), (-16700, 600, 420, 200, 120),
 ]
 
 
-CHINE = [(14500, 345), (13224, 870), (11849, 1245), (10499, 1495), (9124, 1670), (7774, 1820), (6424, 1895), (-1000, 1895)]
+CHINE = [(15000, 200), (14500, 400), (14000, 600), (13500, 790), (11849, 1245), (10499, 1495), (9124, 1670), (7774, 1820), (6424, 1895), (-1000, 1895)]
 
 
 def chine(x):
@@ -173,14 +178,14 @@ def build_sr71(M, root, meta, log=lambda msg: None):
     # cabina en tándem como la real: el parabrisas sube empinado desde el morro, la cúpula del piloto y la del oficial
     # de reconocimiento van seguidas sobre un mismo lomo alzado, y ese lomo se afina hacia atrás hasta la piel (antes
     # eran dos jorobas sueltas: una burbuja de cristal y otra opaca detrás)
-    CAN_H = 160                                         # el plano la deja baja: un palmo sobre el lomo
+    CAN_H = 120                                         # el plano la deja baja: un palmo sobre el lomo
 
     def canopy_h(x):
         if x >= 9300:                                   # parabrisas: de 0 a 330 mm en 0,6 m
             return CAN_H * smooth((9900 - x) / 600)
         if x >= 7000:                                   # las dos cúpulas, con una leve cintura en el arco entre ellas
             return CAN_H - 25 * math.exp(-((x - 8250) / 150) ** 2)
-        return CAN_H * smooth((x - 5400) / 1600)        # carenado que se funde con el lomo
+        return CAN_H * smooth((x - 6400) / 600)         # carenado corto que se funde con el lomo
 
     def canopy_w(x):                                    # semiancho: más estrecho en el pie del parabrisas
         return 300 + 90 * smooth((9900 - x) / 900)
@@ -199,14 +204,14 @@ def build_sr71(M, root, meta, log=lambda msg: None):
     cockpit = [loft("can0", canopy_rows(9900, 8300), M["glass"], closed=False),
                loft("can1", canopy_rows(8300, 7700), M["skin"], closed=False),
                loft("can2", canopy_rows(7700, 7100), M["glass"], closed=False),
-               loft("can3", canopy_rows(7100, 5400), M["skin"], closed=False)]
+               loft("can3", canopy_rows(7100, 6420), M["skin"], closed=False)]
     part("cabina", cockpit, "airframe", 30, (0, 0, 1800), "Cabina en tándem: piloto y oficial de reconocimiento")
 
     # ── aristas (chines): láminas finas desde el morro hasta el borde de ataque del ala ──
     for side, tagname in ((1, "izquierda"), (-1, "derecha")):
         rows = []
         # el borde sigue el plano: se abre en ojiva hasta 1,9 m de semiancho y sigue recto hasta el ala
-        for x in list(range(13500, -500, -500)) + [-720]:
+        for x in list(range(14500, -500, -500)) + [-720]:
             edge = max(catmull(ST, x)[1] / 2 - 20, chine(x))
             # por dentro empieza en la piel y, donde ya hay ala, en su borde de ataque: no se mete en ella
             half = max(catmull(ST, x)[1] / 2 - 60, min(edge - 30, 1300 + (300 - x) / 1.75))
@@ -234,7 +239,7 @@ def build_sr71(M, root, meta, log=lambda msg: None):
         ch = LE(y) - TE(y)
         return [(LE(y) - x, side * y, NAC_Z + z) for x, z in naca_cut(ch, t, a, b)]
     for side, tagname in ((1, "izquierda"), (-1, "derecha")):
-        hole = lambda: lathe(f"hole{side}", frame((FACE_X, side * NAC_Y, NAC_Z), (-1, 0, 0)), HOLE, steps=64)
+        hole = lambda: lathe(f"hole{side}", frame((FACE_X, side * NAC_Y, NAC_Z), NAC_DIR), HOLE, steps=64)
         for key, ys, fills, order, explode, title in (
                 ("ala", [1100, 1500, 2000, 2800, 3400, 3900], ((1100, 1500), (3400, 3900)), 4, (-4200, side * 2200, 0), "Ala interior"),
                 ("ala.ext", [4900, 5380, 5700, 5950, 6100, 6300, 6700, 8100, 8470], ((4900, 6300), (8100, 8470)), 4, (0, side * 5000, 0), "Ala exterior")):
@@ -256,8 +261,8 @@ def build_sr71(M, root, meta, log=lambda msg: None):
 
     # ── góndolas: piel exterior desde el labio de la toma hasta el eyector ──
     for side, tagname in ((1, "izquierda"), (-1, "derecha")):
-        prof = [(-2300, 800), (-2300, 840), (-1000, 960), (2000, 980), (6000, 950), (8800, 880), (8800, 840), (2000, 940), (-1000, 920), (-2250, 805)]
-        F = frame((FACE_X, side * NAC_Y, NAC_Z), (-1, 0, 0))
+        prof = [(-2300, 760)] + OUTER + [(8800, OUTER[-1][1] - 40)] + [(s_, r_ - 40) for s_, r_ in reversed(OUTER[1:-1])] + [(-2250, 765)]
+        F = frame((FACE_X, side * NAC_Y, NAC_Z), NAC_DIR)
         nac = lathe(f"nac{side}", F, prof, M["skin"], steps=64)
         # compuertas de la góndola, como en el SR-71: de derivación delanteras junto a la toma (abren hacia fuera por
         # encima de Mach 1,4 para tirar el aire que sobra), de succión junto a la cara del compresor (abren hacia dentro
@@ -277,16 +282,16 @@ def build_sr71(M, root, meta, log=lambda msg: None):
     # ── derivas enterizas sobre las góndolas, inclinadas 15° hacia dentro ──
     for side, tagname in ((1, "izquierda"), (-1, "derecha")):
         cant = -math.tan(math.radians(15)) * side
-        base = NAC_Z + 975
+        base = NAC_Z + 1080 + (FACE_X + 9700) * math.tan(TILT)
 
         def frow(h, le, c):
             if h == 0:
                 # la raíz copia el lomo de la góndola, 30 mm por encima (gira sin rozarla y no queda en el aire)
-                top = lambda x: NAC_Z + next(r0 + (r1 - r0) * (s_ - a0) / (a1 - a0) for s_ in [min(8800, max(-2300, FACE_X - x))]
+                top = lambda x: NAC_Z + (FACE_X - x) * math.tan(TILT) + next(r0 + (r1 - r0) * (s_ - a0) / (a1 - a0) for s_ in [min(8800, max(-2300, FACE_X - x))]
                                              for (a0, r0), (a1, r1) in zip(OUTER, OUTER[1:]) if a0 <= s_ <= a1) + 30
                 return [(le - x, side * NAC_Y + y, top(le - x)) for x, y in naca_cut(c, 0.05)]
             return [(le - x, side * NAC_Y + y + cant * h, base + h) for x, y in naca_cut(c, 0.05)]
-        FIN = ((0, -9700, 5350), (2820, -12200, 2500))   # del perfil del plano: más alta y hasta la popa
+        FIN = ((0, -9700, 5350), (2460, -12200, 2500))   # del perfil del plano: más alta y hasta la popa
         ob = part(f"deriva.{tagname}", [loft(f"fin{side}", [frow(h, le, c) for h, le, c in FIN], [M["skin"], M["edge"]], caps="strip", uvscale=4000, matof=lambda i, j: 1 if j <= 1 or j >= 43 else 0)],
                   "airframe", 6, (0, side * 1200, 2600), f"Deriva enteriza {tagname}", control="rudder", range=[-20, 20], path="v")
         ob["hinge"] = [0.0, 0.0, 1.0]   # eje vertical: la raíz gira en su plano, sin hundirse en la góndola
@@ -314,6 +319,7 @@ def build_sr71(M, root, meta, log=lambda msg: None):
     eng = {}
     for side, prefix, detailed in ((-1, "J58", True), (1, "J58.L", False)):
         er, ep = build_j58(prefix, M, root, (FACE_X, side * NAC_Y, NAC_Z), meta, detailed)
+        er.rotation_euler = (0.0, TILT, 0.0)
         tag(er, part=prefix, group="engine", order=40, explode=[-16000, 0, -1300], label="J58 derecho" if detailed else "J58 izquierdo", system="engines")
         eng[prefix] = (er, ep)
         log(f"Motor {prefix}")
