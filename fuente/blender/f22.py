@@ -16,10 +16,12 @@ FAN_X = -3500.0
 AX_Z = -150.0
 BOOM_Y = 1800.0   # eje de las vigas de cola
 
+# secciones medidas sobre el tres vistas de Lockheed Martin (af.mil): la panza va a ~0,9 m del suelo y la proa con
+# aristas es más ancha que un cono
 ST = [
-    (9500, 30, 10, 10, -150), (8600, 600, 240, 200, -150), (7200, 1150, 400, 330, -120), (5800, 1450, 520, 430, -80),
-    (4200, 1750, 560, 520, -60), (3200, 2500, 580, 600, -60), (1500, 3200, 600, 650, -80), (-1500, 3400, 620, 660, -100),
-    (-4500, 3250, 620, 660, -120), (-6500, 2800, 620, 630, -150), (-8000, 2600, 620, 620, -150), (-8700, 2500, 600, 600, -150),
+    (9500, 30, 10, 10, -330), (8600, 900, 240, 420, -310), (7200, 1450, 400, 720, -200), (5800, 1720, 520, 900, -80),
+    (4200, 2050, 680, 1040, -60), (3200, 2500, 820, 1080, -60), (1500, 3200, 700, 1050, -80), (-1500, 3400, 620, 1010, -100),
+    (-4500, 3250, 620, 880, -120), (-6500, 2800, 620, 660, -150), (-8000, 2600, 620, 620, -150), (-8700, 2500, 600, 600, -150),
 ]
 N = 64
 TOP = set(range(11, 21))
@@ -206,7 +208,7 @@ def build_f22(M, root, meta, log=lambda msg: None):
                 dx = -(420 * (z - zb) / (zt - zb) + 260 * (y - 1150) / (wy[1] - 1150)) if rake else 0.0
                 out.append((x + dx, side * y, z))
             return out
-        STA = ((3700, (1950, 2060), -620, 120, True), (3100, (1930, 2030), -610, 110, False), (2300, (1880, 1950), -590, 90, False), (1500, (1780, 1820), -560, 60, False))
+        STA = ((4100, (1950, 2060), -1120, 120, True), (3400, (1930, 2030), -1110, 110, False), (2450, (1880, 1950), -1080, 90, False), (1500, (1780, 1820), -1040, 60, False))
         outer = loft(f"inlet{side}", [ring(*st) for st in STA], M["skin"], uvscale=4000)
         inner = loft(f"inletin{side}", [ring(*st, inset=45) for st in STA], M["dark"], uvscale=4000)
         mouth = loft(f"inletlip{side}", [ring(*STA[0]), ring(*STA[0], inset=45)], M["skin"], uvscale=4000)
@@ -216,9 +218,9 @@ def build_f22(M, root, meta, log=lambda msg: None):
             f = k / 9
             x = 1500 + (FAN_X - 1500) * f
             yc = side * (1600 * (1 - f) + ENG_Y * f)
-            zc = (-250) * (1 - f) + AX_Z * f
+            zc = (-490) * (1 - f) + AX_Z * f
             w = 330 * (1 - f) + 520 * f
-            h = 360 * (1 - f) + 520 * f
+            h = 600 * (1 - f) + 520 * f
             p = 6 * (1 - f) + 2 * f
             srows.append([(x, yc + w * math.copysign(abs(math.cos(t)) ** (2 / p), math.cos(t)), zc + h * math.copysign(abs(math.sin(t)) ** (2 / p), math.sin(t))) for t in [TAU * j / 40 for j in range(40)]])
         ducts.append(loft(f"sduct{side}", srows, M["dark"], uvscale=4000))
@@ -227,7 +229,7 @@ def build_f22(M, root, meta, log=lambda msg: None):
     part("fuselaje.central", [mid] + ducts, "airframe", 0, (0, 0, 0), "Fuselaje central con los conductos en S")
 
     # ── ala en diamante: 42° en el borde de ataque, borde de salida en flecha invertida ──
-    LE = lambda y: 1500 - 0.9 * (y - 1600)
+    LE = lambda y: 1300 - 0.9 * (y - 1600)
     TE = lambda y: -6900 + 0.412 * (y - 1600)
     TT = lambda y: 0.05 - 0.012 * (y - 1600) / 5180
     DZ = lambda y: -150 - math.tan(math.radians(3.25)) * (y - 1600)
@@ -254,14 +256,15 @@ def build_f22(M, root, meta, log=lambda msg: None):
             set_pivot(ob, p0)
 
     # ── estabilizadores enterizos ──
-    SLE = lambda y: -7100 - 0.9 * (y - 2150)
-    STE = lambda y: -9800 + 0.41 * (y - 2150)
+    # planta del plano: el borde de ataque asoma detrás del ala y el de salida es recto por dentro y en flecha
+    # invertida por fuera
+    STAB = ((2150, -6700, -9800), (3105, -6600, -9800), (4520, -8060, -9050))
     for side, tagname in ((1, "izquierdo"), (-1, "derecho")):
-        rows = [[(SLE(y) - x, side * y, -150 + z) for x, z in naca_cut(SLE(y) - STE(y), 0.04)] for y in (2150, 3100, 4100)]
+        rows = [[(le - x, side * y, -150 + z) for x, z in naca_cut(le - te, 0.04)] for y, le, te in STAB]
         ob = part(f"estabilizador.{tagname}", [loft(f"stab{side}", rows, [M["skin"], M["edge"]], caps=True, uvscale=4000, matof=lambda i, j: 1 if j <= 1 or j >= 43 else 0)],
                   "airframe", 6, (-2500, side * 2200, 1500), f"Estabilizador enterizo {tagname}", control="stabilator", range=[-25, 25], sign=side, path="v")
         ob["hinge"] = [0.0, 1.0, 0.0]
-        set_pivot(ob, (-8300, side * 2150, -150))
+        set_pivot(ob, (-7900, side * 2150, -150))
 
     # ── derivas gemelas inclinadas 28° hacia fuera, con timón ──
     for side, tagname in ((1, "izquierda"), (-1, "derecha")):
@@ -270,17 +273,17 @@ def build_f22(M, root, meta, log=lambda msg: None):
 
         def frow(h, le, c, a, b):
             return [(le - x, side * 1900 + y + cant * h, base + h) for x, y in naca_cut(c, 0.045, a, b)]
-        FIN = ((0, -4700, 3600), (2400, -6900, 1100))
+        FIN = ((0, -3900, 3950), (2480, -4950, 1350))   # borde de salida en flecha hacia delante, como en el plano
         part(f"deriva.{tagname}", [loft(f"fin{side}", [frow(h, le, c, 0, 0.7) for h, le, c in FIN], [M["skin"], M["edge"]], caps=True, uvscale=4000, matof=lambda i, j: 1 if j <= 1 or j >= 43 else 0)],
              "airframe", 7, (0, side * 1800, 2600), f"Deriva {tagname}")
         # el timón empieza un poco por encima de la viga para poder girar sin rozarla
-        RUD = ((90, FIN[0][1] + (FIN[1][1] - FIN[0][1]) * 90 / 2400, FIN[0][2] + (FIN[1][2] - FIN[0][2]) * 90 / 2400), FIN[1])
+        RUD = ((90, FIN[0][1] + (FIN[1][1] - FIN[0][1]) * 90 / FIN[1][0], FIN[0][2] + (FIN[1][2] - FIN[0][2]) * 90 / FIN[1][0]), FIN[1])
         rp = lambda h, le, c: ((le - 0.7 * c, side * 1900 + cant * h, base + h), naca_t(0.7, 0.045) * c)
         rud = part(f"timon.{tagname}", [loft(f"rud{side}", [frow(h, le, c, 0.705, 1) for h, le, c in RUD], M["skin"], caps=True, uvscale=4000),
                                         hinge_nose(f"rudn{side}", *rp(*RUD[0]), *rp(*RUD[1]), M["skin"])],
                    "airframe", 8, (-1200, side * 1800, 2600), f"Timón {tagname}", control="rudder", range=[-30, 30])
         a = Vector((FIN[0][1] - 0.7 * FIN[0][2], side * 1900, base))
-        b = Vector((FIN[1][1] - 0.7 * FIN[1][2], side * 1900 + cant * 2400, base + 2400))
+        b = Vector((FIN[1][1] - 0.7 * FIN[1][2], side * 1900 + cant * FIN[1][0], base + FIN[1][0]))
         rud["hinge"] = list((b - a).normalized())
         set_pivot(rud, a)
 
@@ -289,11 +292,13 @@ def build_f22(M, root, meta, log=lambda msg: None):
         Fw = frame(Vector(c) - Vector((0, w / 2, 0)), (0, 1, 0))
         return [lathe(f"{name}_t", Fw, [(0, r * 0.6), (0, r * 0.9), (w * 0.15, r), (w * 0.85, r), (w, r * 0.9), (w, r * 0.6)], M["rubber"], steps=40),
                 lathe(f"{name}_h", Fw, [(w * 0.1, 0), (w * 0.1, r * 0.6), (w * 0.9, r * 0.6), (w * 0.9, 0)], M["alu"], steps=32)]
-    part("tren.morro", [cylinder_between("ns", (6300, 0, belly(6300, 0) + 10), (6300, 0, GROUND + 300), 70, M["steel"], steps=20)] + wheel("nw", (6300, 0, GROUND + 300), 300, 200),
+    # posiciones del tres vistas: el de morro va bajo las tomas, a 5,75 m de la punta
+    NG, MG = 3550, -2300
+    part("tren.morro", [cylinder_between("ns", (NG, 0, belly(NG, 0) + 10), (NG, 0, GROUND + 300), 70, M["steel"], steps=20)] + wheel("nw", (NG, 0, GROUND + 300), 300, 200),
          "airframe", 9, (0, 2400, 0), "Tren de morro")
     for side, tagname in ((1, "izquierdo"), (-1, "derecho")):
         y = side * 1400
-        part(f"tren.{tagname}", [cylinder_between(f"ms{side}", (-1800, y, belly(-1800, y) + 10), (-1800, y, GROUND + 420), 100, M["steel"], steps=20)] + wheel(f"mw{side}", (-1800, y + side * 160, GROUND + 420), 420, 280),
+        part(f"tren.{tagname}", [cylinder_between(f"ms{side}", (MG, y, belly(MG, y) + 10), (MG, y, GROUND + 420), 100, M["steel"], steps=20)] + wheel(f"mw{side}", (MG, y + side * 160, GROUND + 420), 420, 280),
              "airframe", 9, (0, side * 2400, 0), f"Tren principal {tagname}")
 
     eng = {}
