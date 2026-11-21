@@ -102,12 +102,18 @@ export function jetAirframe({ model, parts, S, m, AR, e, cd0, vref, eye, canopy 
   // Valores conservadores de este modelo: la mitad del recorrido (20°) con el tren abajo hasta 2 veces la velocidad de
   // pérdida, que cubre la aproximación, y a neutro hacia 2,6 veces
   const VS = Math.sqrt((2 * m * 9.81) / (1.225 * S * (a * stall + 0.35 * 0.4)));
+  // estabilizador: a la velocidad de rotación ha de levantar la rueda de morro con margen (2,5 veces el momento del
+  // peso que carga, como el SR-71, el SR-72 y el Hawk). Con el mismo coeficiente para todos, la cuerda corta del F-14
+  // (2,7 m con las alas abiertas) le dejaba un 40 % de lo necesario y no despegaba nunca, y el F-22 rotaba a duras penas;
+  // los dos tienen estabilizadores enteros móviles muy grandes, que es lo que esto representa
+  const nose = (wheels[0].p.x - wheels[1].p.x) * 0.1;
+  const deMin = (2.5 * m * 9.81 * nose) / (0.5 * 1.225 * vref * vref * S * c * THREE.MathUtils.degToRad(16));
   const sched = (V, gearDown) => { const t = THREE.MathUtils.clamp((V - 2 * VS) / (0.6 * VS), 0, 1); return 0.5 * gearDown * (1 - t * t * (3 - 2 * t)); };
   return {
     AC: { m, S, b, c, I: new THREE.Vector3(m * (0.22 * b) ** 2, m * (0.32 * L) ** 2, m * (0.3 * L) ** 2) },
     CL: { a, z: 0.02, flap: 0.35, de: 0.3, stall },
     CD: { z: cd0, k: 1 / (Math.PI * e * AR), flap: 0.04, gear: 0.015 },
-    CM: { z: 0, a: -0.55, q: -10, de: -0.8, flap: -0.04 },
+    CM: { z: 0, a: -0.55, q: -10, de: -Math.max(0.8, deMin), flap: -0.04 },
     CR: { b: -0.06, p: -0.4, da: 0.12, r: 0.06 },
     CN: { b: 0.1, r: -0.15, dr: -0.07 },
     WHEELS: wheels, SKIN: skin, BELLY: belly, world, size: L / 1.6, vref, ground, eye: [eye[0] - cg.x, eyeY - cg.y], canopy, tips: [tipR, tipL], thrust, hud, cg, flapDeg, autoFlap: autoFlap ? sched : null,
@@ -118,6 +124,10 @@ export function createFlight({ scene, renderer, camera, model, op, motor, lite, 
   // datos de esta célula; con el Hawk son los de arriba y todo queda como estaba
   const { AC, CL, CD, CM, CR, CN, WHEELS, SKIN, BELLY } = airframe;
   const K = airframe.world, L = airframe.size, VREF = airframe.vref, VK = VREF / 22, MK = AC.m / 7.2;
+  // cabeceo al que la cola toca la pista girando sobre el tren principal (el F-14 lo tiene en unos 12°)
+  const mainX = Math.min(...WHEELS.map((w) => w.p.x)), wheelY = Math.min(...WHEELS.map((w) => w.p.y));
+  let tailMax = THREE.MathUtils.degToRad(20);
+  for (const c of SKIN) if (c.x < mainX - 0.05 * L) tailMax = Math.min(tailMax, Math.atan2(c.y - wheelY, mainX - c.x));
   const world = new THREE.Group();
   world.visible = false;
   scene.add(world);
@@ -365,7 +375,19 @@ export function createFlight({ scene, renderer, camera, model, op, motor, lite, 
     // presión dinámica, así la palanca a fondo da el mismo giro firme a 90 que a 200 km/h; con las teclas (todo o nada)
     // los recorridos completos a 140 km/h daban más de 250°/s y el piloto entraba en oscilación
     const rate = s.assist ? THREE.MathUtils.clamp((VREF / Math.max(V, 1)) ** 2, 0.22, 1) : 1;
-    const de = -s.pitch * THREE.MathUtils.degToRad(16) * rate;
+    // con el giróscopo, el ritmo de cabeceo tiene tope (5°/s rodando, 15°/s en el aire): al acercarse a él el
+    // estabilizador vuelve hacia neutro y si se pasa contrarresta un poco, nunca más allá del recorrido de la palanca.
+    // Con las teclas (todo o nada) el Hawk subía a 41° en un segundo y luego cabeceaba; los toques finos no se tocan
+    let pitchIn = s.pitch;
+    if (s.assist && Math.abs(s.pitch) >= 0.05) {
+      const want = THREE.MathUtils.degToRad(s.onGround ? 5 : 15);
+      pitchIn = s.pitch * THREE.MathUtils.clamp(2 - (s.w.z * Math.sign(s.pitch)) / want, -0.5, 1);
+      // cerca de la pista no deja tirar más allá de 1° antes del cabeceo que arrastra la cola (empieza a ceder 2,5° antes,
+      // así la enderezada, que se hace a 3° de ese límite, no se recorta)
+      const theta = Math.asin(THREE.MathUtils.clamp(new THREE.Vector3(1, 0, 0).applyQuaternion(s.q).y, -1, 1));
+      if (s.pitch > 0 && s.p.y - airframe.ground < 0.15 * L * 1.6) pitchIn = Math.min(pitchIn, s.pitch * THREE.MathUtils.clamp((tailMax - THREE.MathUtils.degToRad(1) - theta) / THREE.MathUtils.degToRad(1.5), -0.5, 1));
+    }
+    const de = -pitchIn * THREE.MathUtils.degToRad(16) * rate;
     const da = s.roll * THREE.MathUtils.degToRad(20) * rate;
     const dr = -s.yaw * THREE.MathUtils.degToRad(22) * Math.max(rate, 0.45);
     const gearDown = 1 - gearState.t;
@@ -422,7 +444,14 @@ export function createFlight({ scene, renderer, camera, model, op, motor, lite, 
       // mando por computadora: tira justo lo necesario para no perder altura, ni más ni menos
       const clLevel = (AC.m * G0) / Math.max(1, kq * AC.S);
       const dAlpha = (clLevel * (1 / Math.max(0.45, Math.cos(bank)) - 1)) / CL.a;
-      M.z += Math.abs(s.pitch) < 0.05 ? kq * AC.c * (-0.6 * gamma - 3 * qd - CM.a * dAlpha) : kq * AC.c * -3 * qd;
+      // al soltar sostiene la subida que llevaba (hasta 15°; si bajaba, nivela como siempre, que es lo que hace la
+      // enderezada), con un control de ritmo de cabeceo que usa la inercia de cada avión. Antes nivelaba siempre con un
+      // amortiguamiento que crece con la cuerda al cuadrado: el F-14 pasaba de 31° a -17° al soltar la palanca al despegar
+      const pitching = Math.abs(s.pitch) >= 0.05;
+      if (pitching || s.onGround) s.pathHold = THREE.MathUtils.clamp(gamma, 0, 0.26);
+      if (pitching) M.z += kq * AC.c * -3 * qd;
+      // (los dos términos: el aerodinámico manda en el Hawk, de inercia mínima, y el de inercia en los reactores)
+      else M.z += kq * AC.c * (-0.6 * (gamma - (s.pathHold ?? 0)) - 3 * qd - CM.a * dAlpha) + AC.I.z * 4 * (0.8 * ((s.pathHold ?? 0) - gamma) - s.w.z);
       // amortiguador de guiñada y coordinación de viraje: lleva el derrape a cero y frena la guiñada que no pide el viraje
       // protección de ángulo de ataque: cerca de la pérdida el avión baja el morro solo (no entra en barrena por lento)
       M.z += kq * AC.c * -2.5 * Math.max(0, alpha - 0.8 * CL.stall);

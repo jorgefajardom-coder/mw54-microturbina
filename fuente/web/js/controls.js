@@ -81,7 +81,9 @@ export function createPad({ touch = false, haptic = () => {} } = {}) {
   }
   const tilt = tiltSensor();
   const tiltBtn = document.querySelector('#pad [data-action="inclinar"]');
-  if (tiltBtn && !("DeviceOrientationEvent" in window)) tiltBtn.remove();
+  // en el computador no hay giroscopio que usar (algunos portátiles traen sensor de orientación y movían el avión
+  // solos): el botón sólo existe en la interfaz de celular
+  if (tiltBtn && (!touch || !("DeviceOrientationEvent" in window))) tiltBtn.remove();
   else tiltBtn?.addEventListener("click", async () => { haptic(); tiltBtn.toggleAttribute("data-on", await tilt.set(!tilt.on)); });
   // mando de juego: A tren, B flaps, X motor, Y vista, gatillo derecho freno, Start reinicio
   const MAP = { 0: "g", 1: "f", 2: "e", 3: "c", 7: "b", 9: "r" };
