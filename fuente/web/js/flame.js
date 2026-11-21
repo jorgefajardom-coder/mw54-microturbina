@@ -95,10 +95,12 @@ export function createFlame(scene, spec, { steps = 40 } = {}) {
           float alive = step(0., cell) * (1. - smoothstep(uCount - 1.5, uCount, k));
           float wk = 1. - k / uCount;
           float Rd = Rc * .95;
-          float diamond = 1. - smoothstep(.75, 1., rho / Rd + abs(2. * d - 1.));
-          float knot = exp(-pow((d - .5) * 5., 2.)) * exp(-pow(rho / (Rd * .45), 2.));
-          vec3 dia = uDiaColor * (diamond * .6 + knot * 3.2) * wk * alive;
-          float gap = 1. - uDiamond * .45 * smoothstep(.06, .12, u) * (1. - diamond);
+          // el rombo es sólo un realce tenue y el nudo un punto pequeño: con 0,6 y 3,2 la exposición los quemaba a blanco
+          // y en el F-14 y el F-22 se veían rombos blancos enormes en vez de una llama con nudos
+          float diamond = 1. - smoothstep(.8, 1., rho / Rd + abs(2. * d - 1.));
+          float knot = exp(-pow((d - .5) * 7., 2.)) * exp(-pow(rho / (Rd * .35), 2.));
+          vec3 dia = uDiaColor * (diamond * .22 + knot * 1.3) * wk * alive;
+          float gap = 1. - uDiamond * .18 * smoothstep(.06, .12, u) * (1. - diamond);
           acc += (col * gap + dia * uDiamond) * fade * dt;
         }
         gl_FragColor = vec4(acc * uIntensity, 1.);

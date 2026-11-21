@@ -1,4 +1,4 @@
-import{a as s,b as u}from"./chunk-DHVMSUXS.js";import{a as d}from"./chunk-M2CBD5LN.js";import"./chunk-IIP32ZIJ.js";import{g as l}from"./chunk-ISNVXISG.js";import"./chunk-N3CD2LUC.js";import"./chunk-V5OSS73Z.js";import"./chunk-VC46IEJQ.js";var e=n=>document.getElementById(n);async function b(n,i){document.body.insertAdjacentHTML("beforeend",`<div class="ui" id="controls">
+import{a as s,b as u}from"./chunk-SI7EAXGJ.js";import{a as d}from"./chunk-TL5O2S3B.js";import"./chunk-7TC4HGFL.js";import{g as l}from"./chunk-RCVZQTZN.js";import"./chunk-ZCFSV4BE.js";import"./chunk-5FCEOBAF.js";import"./chunk-VC46IEJQ.js";var e=n=>document.getElementById(n);async function b(n,i){document.body.insertAdjacentHTML("beforeend",`<div class="ui" id="controls">
       <button id="explode">Despiece</button>
       <button id="run"><span class="lamp"></span><span>Arrancar</span></button>
       <label class="chip">Gas <input id="throttle" type="range" min="0" max="100" value="${Math.round((i.throttle??.85)*100)}" aria-label="Palanca de gases"></label>
