@@ -148,10 +148,16 @@ function sectionsOf(model, box) {
       hz[b] = Math.max(hz[b], Math.abs(v.z - cz));
     }
   });
-  // se suaviza a lo largo de x (envolvente de las vecinas y media) para que las líneas no zigzagueen entre franjas
+  // envolvente con pendiente limitada: la sección sólo crece o mengua a lo largo de x a un ritmo acotado (unos 25° desde
+  // el eje) y siempre queda por fuera del avión; luego una media corta quita las esquinas. Con la envolvente de dos
+  // vecinas y una media, el ala abierta del F-14 (de 3 m de fuselaje a 19,5 m de envergadura en dos franjas) empujaba
+  // las líneas de lado de golpe y se veían zigzags blancos y naranjas alrededor del avión
   const soften = (arr) => {
-    const env = arr.map((_, i) => Math.max(...arr.slice(Math.max(0, i - 2), i + 3)));
-    return env.map((_, i) => { const w = env.slice(Math.max(0, i - 4), i + 5); return w.reduce((a, b) => a + b, 0) / w.length; });
+    const step = (L / BINS) * 0.47;
+    const env = Array.from(arr);
+    for (let i = 1; i < BINS; i++) env[i] = Math.max(env[i], env[i - 1] - step);
+    for (let i = BINS - 2; i >= 0; i--) env[i] = Math.max(env[i], env[i + 1] - step);
+    return env.map((_, i) => { const w = env.slice(Math.max(0, i - 3), i + 4); return Math.max(env[i], w.reduce((a, b) => a + b, 0) / w.length); });
   };
   return { hy: soften(hy), hz: soften(hz), cy, cz };
 }
@@ -161,10 +167,21 @@ const cold = new THREE.Color(0x7fb2ff);
 const warm = new THREE.Color(0xffffff);
 const hot = new THREE.Color(0xff8a3c);
 
+// alas de flecha variable (F-14): cada semiala gira sobre su pivote lo que va de los 20° del dibujo a la flecha del Mach
+function poseSweep(model, deg) {
+  for (const w of model.userData.sweepers ?? []) w.obj.quaternion.copy(w.rest).multiply(new THREE.Quaternion().setFromAxisAngle(w.axis, (-(deg - 20) * w.sign * Math.PI) / 180));
+  model.updateMatrixWorld(true);
+}
+let sweepNow = null;
+// cambio de avión: el que se ve sigue en pantalla hasta que el nuevo está cargado y compilado, y la cámara se desliza
+// hasta el nuevo encuadre. Antes el avión desaparecía al pulsar, la cámara saltaba y, si se pulsaba otro mientras uno
+// cargaba, quedaban los dos en la escena uno encima del otro
+let showing = 0;
+let glide = null;
 async function show(id) {
   const c = AIRCRAFT[id];
+  const token = ++showing;
   document.querySelectorAll("[data-plane]").forEach((b) => b.toggleAttribute("aria-pressed", b.dataset.plane === id));
-  if (current) scene.remove(models[current]);
   $("loading").hidden = false;
   if (!models[id]) {
     const gltf = await loadModel(c.glb, "../assets/draco/");
@@ -178,28 +195,48 @@ async function show(id) {
     });
     // en vuelo: el tren de aterrizaje recogido (el cargador de three quita los puntos: "tren.derecho" llega "trenderecho")
     gltf.scene.traverse((o) => { if (/^tren/.test(o.name)) o.visible = false; });
+    const sweepers = [];
+    gltf.scene.traverse((o) => {
+      const d = o.userData;
+      if (d.control === "sweep" && d.hinge) sweepers.push({ obj: o, rest: o.quaternion.clone(), axis: new THREE.Vector3(d.hinge[0], d.hinge[2], -d.hinge[1]).normalize(), sign: d.sign ?? 1 });
+    });
+    gltf.scene.userData.sweepers = sweepers;
     models[id] = gltf.scene;
   }
-  current = id;
+  if (token !== showing) return;           // ya se eligió otro avión mientras éste cargaba
   const model = models[id];
+  // la caja y las secciones se miden con el avión en vuelo nivelado y las alas en la flecha de este Mach
+  const M0 = Math.min(c.maxM, id === "hawk" ? 0.15 : Math.max(0.85, c.maxM * 0.8));
+  if (c.sweep) poseSweep(model, c.sweep(M0));
   scene.add(model);
   model.updateMatrixWorld(true);
-  box = new THREE.Box3().setFromObject(model);
-  profile = sectionsOf(model, box);
-  const size = box.getSize(new THREE.Vector3());
-  const L = size.x;
-  if (lights) scene.remove(lights.fill, lights.rim);
-  lights = studioLights(scene, L);
+  const nextBox = new THREE.Box3().setFromObject(model);
+  const L = nextBox.max.x - nextBox.min.x;
+  const nextLights = studioLights(scene, L);
   // con las luces ya puestas (cambian la clave de cada programa), los sombreadores del avión se compilan en paralelo
   // antes de quitar el aviso, no en el primer cuadro
+  const prev = current ? models[current] : null;
+  if (prev && prev !== model) prev.visible = false;
   await compileScene(renderer, scene, camera, { ready: Promise.resolve(), target: null });
+  if (prev && prev !== model) prev.visible = true;
+  if (token !== showing) { scene.remove(model, nextLights.fill, nextLights.rim); return; }
+  if (prev && prev !== model) scene.remove(prev);
+  if (lights) scene.remove(lights.fill, lights.rim);
+  lights = nextLights;
+  current = id;
+  box = nextBox;
+  profile = sectionsOf(model, box);
+  sweepNow = c.sweep ? c.sweep(M0) : null;
   $("loading").hidden = true;
   camera.near = L / 200;
   camera.far = L * 60;
   camera.updateProjectionMatrix();
   const centre = box.getCenter(new THREE.Vector3());
-  controls.target.copy(centre);
-  camera.position.copy(centre).add(new THREE.Vector3(-1.1, 0.55, 1.25).multiplyScalar(L * 1.25));
+  // el mismo punto de vista relativo que llevaba, a la escala del nuevo avión (el primero, desde su ángulo de inicio)
+  const dir = prev ? camera.position.clone().sub(controls.target).normalize() : new THREE.Vector3(-1.1, 0.55, 1.25).normalize();
+  const to = { target: centre.clone(), pos: centre.clone().add(dir.multiplyScalar(new THREE.Vector3(-1.1, 0.55, 1.25).length() * L * 1.25)) };
+  if (prev) glide = { t0: performance.now(), from: { target: controls.target.clone(), pos: camera.position.clone() }, to };
+  else { controls.target.copy(to.target); camera.position.copy(to.pos); }
   controls.minDistance = L * 0.6;
   controls.maxDistance = L * 6;
   const slider = $("mach");
@@ -218,6 +255,16 @@ function setMach(value) {
 
 function update() {
   const c = AIRCRAFT[current];
+  if (c.sweep && models[current]) {
+    // el ala sigue la flecha del Mach (antes se quedaba abierta a 20° aunque el panel dijera 68°)
+    const d = c.sweep(M);
+    if (sweepNow === null || Math.abs(d - sweepNow) > 0.5) {
+      poseSweep(models[current], d);
+      box = new THREE.Box3().setFromObject(models[current]);
+      profile = sectionsOf(models[current], box);
+      sweepNow = d;
+    }
+  }
   const s = state(c, M);
   const [name, say] = regime(M);
   $("regime").innerHTML = `<b>${name}</b> · ${say}`;
@@ -465,16 +512,22 @@ function stepFlow(time) {
         const xi = x + (k + e) * dx;
         const behind = box.max.x - xi;
         const r = Math.hypot(yr - cy, zr - cz);
-        const shocked = M > 1 ? behind > 0 && r < behind * tanMu : true;
+        // al cruzar la superficie del cono la desviación entra en una franja estrecha, no de golpe (las líneas que la
+        // cruzaban cerca del avión saltaban de su recta a la desviada)
+        const sk = M > 1 ? (behind > 0 ? smooth(-L * 0.05, L * 0.05, behind * tanMu - r) : 0) : 1;
+        const shocked = sk > 0.5;
         let y = yr;
         let z = zr;
         let gain = 0;
-        if (shocked && profile) {
+        if (sk > 0 && profile) {
           // la sección del avión en esta x (con su vecina, para que no salte) y un margen para la capa de aire
           const f = ((xi - box.min.x) / L) * BINS - 0.5;
           const b0 = Math.floor(f);
           const t = f - b0;
-          const at = (arr, b) => (b < 0 || b >= BINS ? 0 : arr[b]);
+          // fuera del avión se sigue con la sección del extremo y `near` la apaga poco a poco; con 0 la sección caía de golpe
+          // en la cola y el morro (en el F-14, de los 7 m de semienvergadura del estabilizador a nada) y las líneas que
+          // pasaban por ahí saltaban de lado: eran los zigzags blancos y naranjas
+          const at = (arr, b) => arr[Math.min(BINS - 1, Math.max(0, b))];
           const near = smooth(-L * 0.25, 0, xi - box.min.x) * smooth(L * 0.15, 0, xi - box.max.x);
           const sy = (at(profile.hy, b0) * (1 - t) + at(profile.hy, b0 + 1) * t + L * 0.012) * near;
           const sz = (at(profile.hz, b0) * (1 - t) + at(profile.hz, b0 + 1) * t + L * 0.012) * near;
@@ -484,9 +537,9 @@ function stepFlow(time) {
             const rho = Math.max(1e-3, Math.hypot(dy / sy, dz / sz));
             // como un cuerpo de Rankine: cada línea se aparta hasta quedar fuera de la sección, menos cuanto más lejos
             const grow = Math.sqrt(rho * rho + 1) / rho;
-            y = cy + dy * grow;
-            z = cz + dz * grow;
-            gain = Math.min(1, (grow - 1) * 2.2);
+            y = yr + dy * (grow - 1) * sk;
+            z = zr + dz * (grow - 1) * sk;
+            gain = Math.min(1, (grow - 1) * 2.2) * sk;
           }
         }
         const o = ((i * TRAIL + k) * 2 + e) * 3;
@@ -578,6 +631,13 @@ function frame() {
   else {
     const t = clock.getElapsedTime();
     stepFlow(t);
+    if (glide) {
+      // deslizamiento de la cámara al cambiar de avión (0,8 s, con entrada y salida suaves)
+      const k = smooth(0, 1, (performance.now() - glide.t0) / 800);
+      controls.target.lerpVectors(glide.from.target, glide.to.target, k);
+      camera.position.lerpVectors(glide.from.pos, glide.to.pos, k);
+      if (k >= 1) glide = null;
+    }
     controls.update();
     renderer.render(scene, camera);
   }
