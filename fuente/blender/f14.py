@@ -20,7 +20,9 @@ WING_Z = 420.0             # plano del guante y del ala: por encima del lomo de 
 
 # fuselaje delantero redondo: (x, radio horizontal, radio vertical, z del centro)
 # el morro cae y el lomo sigue alto detrás de la cabina hasta el cuerpo central, como en el plano
-FWD = [(9900, 20, 20, -480), (9300, 330, 330, -400), (8300, 560, 560, -300), (7000, 690, 790, -60), (5600, 760, 870, 70), (4400, 800, 920, 180), (3400, 840, 1000, 400), (2200, 820, 880, 400), (1000, 740, 600, 450)]
+# fondo de las góndolas (por debajo del eje) medido en el perfil del plano
+HB = [(3400, 170), (1500, 170), (724, 300), (-74, 420), (-900, 500), (-2500, 570), (-4000, 620), (-8400, 620)]
+FWD = [(9900, 20, 20, -480), (9300, 330, 330, -400), (8300, 560, 560, -300), (7000, 790, 790, -60), (5600, 860, 870, 70), (4400, 880, 920, 180), (3400, 880, 1000, 400), (2200, 820, 880, 400), (1000, 740, 600, 450)]
 CAN = (6300, 3700)
 
 
@@ -143,11 +145,11 @@ def build_f14(M, root, meta, log=lambda msg: None):
             row.append((px, py * (1 + lift / 1500), pz + lift))
         rows.append(row)
     part("cabina", [loft("canopy", rows, M["glass"], closed=False)], "airframe", 30, (0, 0, 1500), "Burbuja de la cabina")
-    interior = [box("floor", (5000, 0, 250), (2600, 900, 30), M["cockpit"])]
+    interior = [box("floor", (5000, 0, 250), (2400, 780, 30), M["cockpit"])]   # cabe por la abertura de la cúpula
     for x in (5500, 4300):
         interior += [box(f"pan{x}", (x, 0, 420), (420, 520, 220), M["cockpit"]), box(f"back{x}", (x - 230, 0, 700), (120, 520, 600), M["cockpit"]),
                      box(f"head{x}", (x - 230, 0, 1000), (180, 340, 160), M["seat"]), box(f"dash{x}", (x + 520, 0, 650), (60, 760, 260), M["cockpit"])]
-    part("cabina.interior", interior, "airframe", 29, (0, 0, 1100), "Puestos del piloto y del oficial de interceptación de radar")
+    part("cabina.interior", interior, "airframe", 29, (0, 0, 1350), "Puestos del piloto y del oficial de interceptación de radar")
 
     # ── cuerpo central plano ("pancake") entre las góndolas, del final del fuselaje delantero a la cola ──
     def pancake(x):
@@ -164,13 +166,19 @@ def build_f14(M, root, meta, log=lambda msg: None):
             w = 560 + 120 * smooth(2400, 600, x) - 60 * smooth(-5000, -7800, x) - inset
             h = 640 + 80 * smooth(2400, 600, x) - 80 * smooth(-5000, -7800, x) - inset
             p = 6 - 4 * smooth(-1500, -6000, x)
-            hb = h - 260 * smooth(1400, 3400, x) # la toma tiene el labio de abajo retrasado: por delante es menos honda
+            hb = min(h, catmull(HB, x)[1])   # el fondo de la góndola sube hacia la toma, como en el perfil del plano
             rows.append([(x, side * NAC_Y + w * math.copysign(abs(math.cos(t)) ** (2 / p), math.cos(t)), AX_Z + (h if math.sin(t) >= 0 else hb) * math.copysign(abs(math.sin(t)) ** (2 / p), math.sin(t))) for t in [TAU * k / 40 for k in range(40)]])
         return rows
     # volumen de cada góndola (un poco por dentro de su piel) para recortar lo que llega hasta ella
     cutters = lambda: [loft(f"nacut{side}", nacelle_rows(side, 6), None, caps=True) for side in (1, -1)]
     boolean_cut(pan, cutters())
-    part("fuselaje.central", [pan], "airframe", 0, (0, 0, 0), "Cuerpo central plano entre las góndolas")
+    # lomo dorsal: sigue a la cabina por encima del cuerpo central y baja hasta entre las derivas
+    def spine(x):
+        f = smooth(1000, -1600, x)
+        w, top = 700 - 300 * f, 1060 - 420 * f
+        return [(x, w * math.copysign(abs(math.cos(t)) ** (2 / 3), math.cos(t)), 300 + (top - 300) * max(0.0, math.sin(t)) ** 0.7 if math.sin(t) >= 0 else 300 + 60 * math.sin(t)) for t in [TAU * k / 32 for k in range(32)]]
+    pan_spine = loft("spine", [spine(x) for x in range(1000, -1601, -200)], M["skin"], uvscale=4000, caps=True)
+    part("fuselaje.central", [pan, pan_spine], "airframe", 0, (0, 0, 0), "Cuerpo central plano entre las góndolas, con el lomo")
 
     # ── góndolas con la toma rectangular y sus rampas móviles ──
     for side, tagname in ((1, "izquierda"), (-1, "derecha")):
@@ -179,8 +187,8 @@ def build_f14(M, root, meta, log=lambda msg: None):
         for k in range(8):
             f = k / 7
             x = 3300 + (FAN_X - 3300) * f
-            w, h, p = 520 * (1 - f) + 500 * f, 515 * (1 - f) + 500 * f, 6 * (1 - f) + 2 * f
-            duct.append([(x, side * NAC_Y + w * math.copysign(abs(math.cos(t)) ** (2 / p), math.cos(t)), AX_Z + 85 * (1 - f) + h * math.copysign(abs(math.sin(t)) ** (2 / p), math.sin(t))) for t in [TAU * j / 40 for j in range(40)]])
+            w, h, p = 520 * (1 - f) + 500 * f, 430 * (1 - f) + 500 * f, 6 * (1 - f) + 2 * f
+            duct.append([(x, side * NAC_Y + w * math.copysign(abs(math.cos(t)) ** (2 / p), math.cos(t)), AX_Z + 280 * (1 - f) + h * math.copysign(abs(math.sin(t)) ** (2 / p), math.sin(t))) for t in [TAU * j / 40 for j in range(40)]])
         part(f"gondola.{tagname}", [loft(f"nac{side}", rows, M["skin"], uvscale=4000), loft(f"duct{side}", duct, M["dark"], uvscale=4000)], "airframe", 3, (0, side * 1200, -1000), f"Góndola {tagname} con su toma", path="v")
         # rampas: forman el techo del conducto, por debajo de él, y salen hacia delante por la boca de la toma
         ramp = hull(f"ramp{side}", [(3300, side * NAC_Y - 420, AX_Z + 520), (3300, side * NAC_Y + 420, AX_Z + 520), (1700, side * NAC_Y - 350, AX_Z + 490), (1700, side * NAC_Y + 350, AX_Z + 490),
@@ -195,7 +203,7 @@ def build_f14(M, root, meta, log=lambda msg: None):
         # su raíz es grueso para cerrarse sobre ellas (por dentro de las góndolas se recorta: allí sólo hay toma y motor)
         f = (2000 - 900) / (PIVOT[1] + 200 - 900)
         # borde de ataque del plano: sale de la esquina de la toma y llega al pivote casi a 74°
-        for y, le, te, t in ((900, 3600, -4200, 0.10), (1950, 3350, -3900, 0.08), (PIVOT[1] + 200, 250, -3600, 0.06)):
+        for y, le, te, t in ((900, 3600, -4200, 0.10), (1950, 2610, -3900, 0.08), (PIVOT[1] + 200, 60, -3600, 0.06)):
             glove.append([(le - x, side * y, WING_Z + z) for x, z in naca_cut(le - te, t)])
         gl = loft(f"glove{side}", glove, M["skin"], caps=True, uvscale=4000)
         boolean_cut(gl, [loft(f"glcut{side}", nacelle_rows(side, 6), None, caps=True)])
@@ -206,8 +214,8 @@ def build_f14(M, root, meta, log=lambda msg: None):
         sw = math.tan(math.radians(20))
         rows = []
         for k, y in enumerate((PIVOT[1] - 200, 5500, 8000, 9770)):
-            le = PIVOT[0] + 1300 - (y - PIVOT[1]) * sw
-            c = 3400 - 2150 * (y - PIVOT[1] + 200) / (9770 - PIVOT[1] + 200)
+            le = PIVOT[0] + 560 - (y - PIVOT[1]) * sw   # a 68° el borde de ataque sigue la línea del guante, como en el plano
+            c = 3400 - 1350 * (y - PIVOT[1] + 200) / (9770 - PIVOT[1] + 200)
             rows.append([(le - x, side * y, WING_Z + z - 0.02 * (y - PIVOT[1])) for x, z in naca_cut(c, 0.09 - 0.03 * k / 3)])
         ob = part(f"ala.{tagname}", [loft(f"wing{side}", rows, M["skin"], caps=True, uvscale=4000)], "airframe", 5, (0, side * 3500, 300), f"Ala de geometría variable {tagname}",
                   control="sweep", hinge=[0.0, 0.0, 1.0], range=[20, 68], sign=side)
@@ -222,8 +230,8 @@ def build_f14(M, root, meta, log=lambda msg: None):
     # ── aletas ventrales bajo las góndolas, inclinadas hacia fuera ──
     for side, tagname in ((1, "izquierda"), (-1, "derecha")):
         y0, out = side * (NAC_Y + 400), math.tan(math.radians(20)) * side
-        pts = [(x, y0 + dy, z) for x, z in ((-4200, AX_Z - 610), (-6300, AX_Z - 610), (-5000, AX_Z - 1100), (-6100, AX_Z - 1100)) for dy in (-25, 25)]
-        pts = [(x, y + out * (AX_Z - 610 - z), z) for x, y, z in pts]
+        pts = [(x, y0 + dy, z) for x, z in ((-3900, AX_Z - 560), (-5600, AX_Z - 560), (-4300, AX_Z - 1000), (-5300, AX_Z - 1000)) for dy in (-25, 25)]
+        pts = [(x, y + out * (AX_Z - 560 - z), z) for x, y, z in pts]
         part(f"ventral.{tagname}", [hull(f"vent{side}", pts, M["skin"])], "airframe", 9, (0, side * 1400, -1600), f"Aleta ventral {tagname}", path="v")
 
     # ── estabilizadores enterizos y dos derivas ──
