@@ -18,9 +18,9 @@ export default {
   view: { home: [32, 15, 38], target: [-1, -1.2, 0], max: 110 },
   shadow: 24,
   floor: {
-    y: -2.7,
+    y: -2.05,
     fade: [34, 85],
-    stand: { W: 46, D: 30, box: { x0: -18.5, x1: 18.5, z0: -12.5, z1: 12.5, arm: 3.6, w: 0.32 }, dash: [1.6, 2.8, 0.26], stops: [[7.6, 0], [-3.2, 1.9], [-3.2, -1.9]], stop: [0.35, 1.6] },
+    stand: { W: 46, D: 30, box: { x0: -18.5, x1: 18.5, z0: -12.5, z1: 12.5, arm: 3.6, w: 0.32 }, dash: [1.6, 2.8, 0.26], stops: [[5.3, 0], [-6.9, 2.55], [-6.9, -2.55]], stop: [0.35, 1.6] },
     ao: { w: 36, d: 22, x: -1 },
   },
   late: ["deriva", "elevon", "ala.ext"],
@@ -63,7 +63,7 @@ export default {
     },
   },
   // boca del eyector ≈ 0,62 m de radio: r · 0,62 (lo que mide la llama al salir) = radio de la boca
-  plumes: [3300, -3300].map((y) => ({ at: [-14450, y, -150], length: 14, r: 1.0, tail: 0.5 })),
+  plumes: [4400, -4400].map((y) => ({ at: [-13950, y, 0], length: 14, r: 1.0, tail: 0.5 })),
   cut: { z: 3.3, pos: [-5, -1.6, 25], target: [-5.5, -0.4, 3.3] },
   // vuelo: superficie alar, masa en vuelo, alargamiento, Oswald y resistencia (los de Aerodinámica)
   fly: { S: 167, m: 50000, AR: 1.7, e: 0.7, cd0: 0.011, engines: 2, vref: 95, length: 32.7 },

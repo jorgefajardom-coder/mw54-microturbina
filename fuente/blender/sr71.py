@@ -9,10 +9,12 @@ from lib import (material, lathe, cylinder_between, box, join, tag, frame, point
 from hawk import loft, naca_cut, naca_t, panel_textures, image_of, set_pivot, hinge_nose
 from sr72 import catmull, blade_ring, hinged_ring, attach
 
-GROUND = -2700.0
-NAC_Y = 3300.0
-NAC_Z = -150.0
-FACE_X = -3000.0   # cara del compresor (mundo)
+# medidas del tres vistas de la NASA (Wikimedia Commons, dominio público) con la altura publicada de 5,64 m: góndolas a
+# 4,4 m del eje (la vista frontal las pone a mitad de semiala), panza a ~1,2 m del suelo
+GROUND = -2050.0
+NAC_Y = 4400.0
+NAC_Z = 0.0
+FACE_X = -3800.0   # cara del compresor (mundo)
 OUTER = [(-2300, 840), (-1000, 960), (2000, 980), (6000, 950), (8800, 880)]   # radio exterior de la góndola
 # hueco que la góndola y el eyector abren en el ala: el ala llega hasta la piel de la góndola y no sigue por dentro
 HOLE = [(-4700, 0), (-4700, 830), (-2300, 834), (-1000, 954), (2000, 974), (6000, 944), (8800, 874), (8800, 920), (11800, 920), (11800, 0)]
@@ -30,10 +32,21 @@ def door_angles(n, w, keep=0.45, fin=0.0):
 
 
 ST = [
-    (16000, 30, 10, 10, 0), (14500, 700, 220, 180, 0), (12000, 1500, 460, 300, 0), (9000, 2200, 760, 420, 0),
-    (6000, 2700, 880, 520, 0), (2000, 2900, 820, 600, 0), (-2000, 2700, 760, 640, 0), (-6000, 2400, 680, 640, 0),
-    (-10000, 2000, 580, 600, 0), (-14000, 1500, 440, 500, 0), (-16700, 1100, 330, 380, 0),
+    (16000, 30, 10, 10, -560), (14500, 700, 130, 100, -420), (12000, 1500, 470, 560, -290), (9000, 2200, 810, 800, -60),
+    (6000, 2700, 860, 850, 0), (2000, 2900, 830, 850, 0), (-2000, 2800, 800, 850, 0), (-6000, 2700, 740, 800, 0),
+    (-10000, 2600, 640, 760, 0), (-14000, 2500, 520, 550, 30), (-16700, 1600, 420, 200, 120),
 ]
+
+
+CHINE = [(14500, 345), (13224, 870), (11849, 1245), (10499, 1495), (9124, 1670), (7774, 1820), (6424, 1895), (-1000, 1895)]
+
+
+def chine(x):
+    """Semiancho del borde de la arista medido en el plano."""
+    for (a0, r0), (a1, r1) in zip(CHINE, CHINE[1:]):
+        if a1 <= x <= a0:
+            return r0 + (r1 - r0) * (a0 - x) / (a0 - a1)
+    return CHINE[0][1] if x > CHINE[0][0] else CHINE[-1][1]
 
 
 def section(x, n=64):
@@ -84,8 +97,9 @@ def build_j58(prefix, M, parent, location, meta, detailed=True):
 
     F = frame((0, 0, 0), (-1, 0, 0))
     O = (0, 0, 0)
-    # cono de entrada: punta 4,5 m por delante de la cara del compresor; se desliza 660 mm hacia atrás con el Mach
-    spike = lathe("spike", F, [(-4500, 0), (-3600, 260), (-2700, 560), (-2300, 640), (-1200, 520), (-400, 330), (0, 300), (0, 0)], M["ti"], steps=64)
+    # cono de entrada: punta 3,3 m por delante de la cara del compresor (asoma un metro del labio, como en el plano);
+    # se desliza 660 mm hacia atrás con el Mach
+    spike = lathe("spike", F, [(-3300, 0), (-2900, 300), (-2550, 560), (-2300, 640), (-1200, 520), (-400, 330), (0, 300), (0, 0)], M["ti"], steps=64)
     part("cono", [spike], 1, (3500, 0, 0), out=1, control="spike", slide=[-1.0, 0.0, 0.0], range=[0, 660])
     comp = [lathe("drum", F, [(0, 80), (0, 300), (1600, 330), (1600, 80)], M["wasp"], steps=48)]   # con el agujero del eje
     for k in range(9):
@@ -136,7 +150,7 @@ def build_j58(prefix, M, parent, location, meta, detailed=True):
     # eyector: anillo de montaje y 16 aletas libres; convergen a baja velocidad y el propio flujo las abre hasta Mach 3,2
     ring = lathe("ejring", F, [(8850, 700), (8850, 790), (8960, 790), (8960, 700)], M["hot"], steps=64)
     ej = part("eyector", [ring], 18, (-5400, 0, 0), out=2)
-    attach(ej, hinged_ring("ejf", F, 8930, 11400, 760, 610, 16, M["hot"], "ejector", width=0.94, thick=28))
+    attach(ej, hinged_ring("ejf", F, 8930, 10100, 760, 650, 16, M["hot"], "ejector", width=0.94, thick=28))
     return root, parts
 
 
@@ -159,12 +173,14 @@ def build_sr71(M, root, meta, log=lambda msg: None):
     # cabina en tándem como la real: el parabrisas sube empinado desde el morro, la cúpula del piloto y la del oficial
     # de reconocimiento van seguidas sobre un mismo lomo alzado, y ese lomo se afina hacia atrás hasta la piel (antes
     # eran dos jorobas sueltas: una burbuja de cristal y otra opaca detrás)
+    CAN_H = 160                                         # el plano la deja baja: un palmo sobre el lomo
+
     def canopy_h(x):
         if x >= 9300:                                   # parabrisas: de 0 a 330 mm en 0,6 m
-            return 330 * smooth((9900 - x) / 600)
+            return CAN_H * smooth((9900 - x) / 600)
         if x >= 7000:                                   # las dos cúpulas, con una leve cintura en el arco entre ellas
-            return 330 - 25 * math.exp(-((x - 8250) / 150) ** 2)
-        return 330 * smooth((x - 5400) / 1600)          # carenado que se funde con el lomo
+            return CAN_H - 25 * math.exp(-((x - 8250) / 150) ** 2)
+        return CAN_H * smooth((x - 5400) / 1600)        # carenado que se funde con el lomo
 
     def canopy_w(x):                                    # semiancho: más estrecho en el pie del parabrisas
         return 300 + 90 * smooth((9900 - x) / 900)
@@ -189,15 +205,29 @@ def build_sr71(M, root, meta, log=lambda msg: None):
     # ── aristas (chines): láminas finas desde el morro hasta el borde de ataque del ala ──
     for side, tagname in ((1, "izquierda"), (-1, "derecha")):
         rows = []
-        for x in range(13500, 1999, -500):
-            half = catmull(ST, x)[1] / 2 - 60
-            edge = half + (x < 13000) * (13000 - x) * 0.12
+        # el borde sigue el plano: se abre en ojiva hasta 1,9 m de semiancho y sigue recto hasta el ala
+        for x in list(range(13500, -500, -500)) + [-720]:
+            edge = max(catmull(ST, x)[1] / 2 - 20, chine(x))
+            # por dentro empieza en la piel y, donde ya hay ala, en su borde de ataque: no se mete en ella
+            half = max(catmull(ST, x)[1] / 2 - 60, min(edge - 30, 1300 + (300 - x) / 1.75))
             rows.append([(x, side * half, 25), (x, side * edge, 0), (x, side * half, -25)])
         part(f"arista.{tagname}", [loft(f"chine{side}", rows, M["skin"], closed=True, caps=True, uvscale=4000)], "airframe", 3, (2000, side * 2200, 0), f"Arista {tagname}")
 
     # ── ala en delta: 60° de flecha, perfil fino; elevones exteriores e interiores ──
-    LE = lambda y: 2600 - 1.75 * (y - 1300)
-    TE = lambda y: -14300 + 0.03 * (y - 1300)
+    # el delta empieza detrás de la arista y la punta es redonda: el borde de salida exterior va en flecha hacia delante
+    # junto a la góndola el borde de ataque exterior se curva hacia delante (filete), y junto al fuselaje el borde de
+    # salida se alarga hasta la cola
+    FILLET = [(5380, -3800), (5700, -4600), (5950, -5800), (6100, -7000), (6300, -8350)]
+
+    def LE(y):
+        x = 300 - 1.75 * (y - 1300)
+        for (a0, x0), (a1, x1) in zip(FILLET, FILLET[1:]):
+            if a0 <= y <= a1:
+                x = max(x, x0 + (x1 - x0) * (y - a0) / (a1 - a0))
+        if 4900 <= y < FILLET[0][0]:
+            x = max(x, FILLET[0][1])
+        return x
+    TE = lambda y: -14300 + 0.03 * (y - 1300) + max(0.0, y - 6700) * 0.57 - max(0.0, 3400 - y) * 0.5
     HINGE = 0.84
 
     def wrow(y, side, a, b, t=0.04):
@@ -206,19 +236,19 @@ def build_sr71(M, root, meta, log=lambda msg: None):
     for side, tagname in ((1, "izquierda"), (-1, "derecha")):
         hole = lambda: lathe(f"hole{side}", frame((FACE_X, side * NAC_Y, NAC_Z), (-1, 0, 0)), HOLE, steps=64)
         for key, ys, fills, order, explode, title in (
-                ("ala", [1300, 2000, 2400, 2800], ((1300, 1500), (2300, 2800)), 4, (0, side * 2200, 0), "Ala interior"),
-                ("ala.ext", [3800, 4200, 4600, 6200, 8100, 8470], ((3800, 4300), (8100, 8470)), 4, (0, side * 5000, 0), "Ala exterior")):
+                ("ala", [1250, 1500, 2000, 2800, 3400, 3900], ((1250, 1500), (3400, 3900)), 4, (-4200, side * 2200, 0), "Ala interior"),
+                ("ala.ext", [4900, 5380, 5700, 5950, 6100, 6300, 6700, 8100, 8470], ((4900, 6300), (8100, 8470)), 4, (0, side * 5000, 0), "Ala exterior")):
             wing = loft(f"wing{side}{key}", [wrow(y, side, 0, HINGE) for y in ys], [M["skin"], M["edge"]], caps=True, uvscale=4000, matof=lambda i, j: 1 if j <= 1 or j >= 43 else 0)
-            fill = [loft(f"wf{side}{a}", [wrow(y, side, HINGE, 1) for y in (a, b)], M["skin"], caps=True, uvscale=4000) for a, b in fills]
+            fill = [loft(f"wf{side}{a}", [wrow(y, side, HINGE, 1) for y in ys if a <= y <= b], M["skin"], caps=True, uvscale=4000) for a, b in fills]
             for ob in [wing] + fill:
                 boolean_cut(ob, [hole()])   # cada pieza por separado: juntas, el corte falla en sus caras comunes
             part(f"{key}.{tagname}", [wing] + fill, "airframe", order, explode, f"{title} {tagname}")
         # elevones: el interior sale hacia atrás y el exterior hacia fuera, ninguno pasa por la góndola ni por el otro
-        for k, (a, b) in enumerate(((1500, 2300), (4300, 8100))):
+        for k, (a, b) in enumerate(((1500, 3400), (6300, 8100))):
             hp = lambda y: ((LE(y) - HINGE * (LE(y) - TE(y)), side * y, NAC_Z), naca_t(HINGE, 0.04) * (LE(y) - TE(y)))
             ob = part(f"elevon.{tagname}.{k}", [loft(f"ev{side}{k}", [wrow(y, side, HINGE + 0.004, 1) for y in (a + 20, b - 20)], M["skin"], caps=True, uvscale=4000),
                                                 hinge_nose(f"evn{side}{k}", *hp(a + 20), *hp(b - 20), M["skin"])],
-                      "airframe", 5, (-2600, 0, 0), f"Elevón {'interior' if k == 0 else 'exterior'} {tagname}", control="elevon", range=[-20, 20], sign=side)
+                      "airframe", 5, (-6000, 0, 0), f"Elevón {'interior' if k == 0 else 'exterior'} {tagname}", control="elevon", range=[-20, 20], sign=side)
             p0 = Vector((LE(a) - HINGE * (LE(a) - TE(a)), side * a, NAC_Z))
             p1 = Vector((LE(b) - HINGE * (LE(b) - TE(b)), side * b, NAC_Z))
             ob["hinge"] = list((p1 - p0).normalized() * side)
@@ -256,26 +286,29 @@ def build_sr71(M, root, meta, log=lambda msg: None):
                                              for (a0, r0), (a1, r1) in zip(OUTER, OUTER[1:]) if a0 <= s_ <= a1) + 30
                 return [(le - x, side * NAC_Y + y, top(le - x)) for x, y in naca_cut(c, 0.05)]
             return [(le - x, side * NAC_Y + y + cant * h, base + h) for x, y in naca_cut(c, 0.05)]
-        FIN = ((0, -9600, 4000), (2300, -12000, 1600))
+        FIN = ((0, -9700, 5350), (2820, -12200, 2500))   # del perfil del plano: más alta y hasta la popa
         ob = part(f"deriva.{tagname}", [loft(f"fin{side}", [frow(h, le, c) for h, le, c in FIN], [M["skin"], M["edge"]], caps="strip", uvscale=4000, matof=lambda i, j: 1 if j <= 1 or j >= 43 else 0)],
                   "airframe", 6, (0, side * 1200, 2600), f"Deriva enteriza {tagname}", control="rudder", range=[-20, 20], path="v")
         ob["hinge"] = [0.0, 0.0, 1.0]   # eje vertical: la raíz gira en su plano, sin hundirse en la góndola
-        set_pivot(ob, (-11200, side * NAC_Y, base))
+        set_pivot(ob, (-11900, side * NAC_Y, base))
 
     # ── tren: tres ruedas en cada pata principal, dos en el morro ──
     def wheel(name, c, r, w):
         Fw = frame(Vector(c) - Vector((0, w / 2, 0)), (0, 1, 0))
         return [lathe(f"{name}_t", Fw, [(0, r * 0.6), (0, r * 0.9), (w * 0.15, r), (w * 0.85, r), (w, r * 0.9), (w, r * 0.6)], M["rubber"], steps=40),
                 lathe(f"{name}_h", Fw, [(w * 0.1, 0), (w * 0.1, r * 0.6), (w * 0.9, r * 0.6), (w * 0.9, 0)], M["alu"], steps=32)]
-    nose = [cylinder_between("ns", (7600, 0, -485), (7600, 0, GROUND + 330), 90, M["steel"], steps=20)]
+    # batalla de 11,6 m y vía de 5,1 m (las del avión real; el plano pone las ruedas en el mismo sitio)
+    NG, MG, MY = 5300, -6900, 2550
+    belly = lambda x: catmull(ST, x)[4] - catmull(ST, x)[3]
+    nose = [cylinder_between("ns", (NG, 0, belly(NG) + 10), (NG, 0, GROUND + 330), 90, M["steel"], steps=20)]
     for y in (-200, 200):
-        nose += wheel(f"nw{y}", (7600, y, GROUND + 330), 330, 220)
+        nose += wheel(f"nw{y}", (NG, y, GROUND + 330), 330, 220)
     part("tren.morro", nose, "airframe", 8, (0, 2600, 0), "Tren de morro")
     for side, tagname in ((1, "izquierdo"), (-1, "derecho")):
-        y = side * 1900
-        g = [cylinder_between(f"ms{side}", (-3200, y, -480), (-3200, y, GROUND + 450), 130, M["steel"], steps=20)]
+        y = side * MY
+        g = [cylinder_between(f"ms{side}", (MG, y, -340), (MG, y, GROUND + 450), 130, M["steel"], steps=20)]
         for dy in (-330, 0, 330):
-            g += wheel(f"mw{side}{dy}", (-3200, y + dy, GROUND + 450), 450, 260)
+            g += wheel(f"mw{side}{dy}", (MG, y + dy, GROUND + 450), 450, 260)
         part(f"tren.{tagname}", g, "airframe", 9, (5500, 0, 0), f"Tren principal {tagname}")
 
     eng = {}
