@@ -5,7 +5,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { createFloor } from "../floor.js";
-import { studioLights, createComposer, enrichMetal, blackbody, organicPose, disassemblyOrder, sequenceSteps, loadModel, guardContext, hangarEnvironment, compileScene, envSize } from "../look.js";
+import { studioLights, createComposer, enrichMetal, blackbody, organicPose, disassemblyOrder, sequenceSteps, loadModel, guardContext, hangarEnvironment, compileScene, envSize, panToggle } from "../look.js";
 import { createFlame } from "../flame.js";
 import { createFlight, jetAirframe } from "../flight.js";
 
@@ -55,6 +55,7 @@ export async function start(profile, cfg) {
   camera.position.copy(homeView());
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
+  panToggle(controls);
   controls.target.set(...cfg.view.target);
   controls.maxPolarAngle = Math.PI * 0.49;
   controls.minDistance = 4;
@@ -565,6 +566,15 @@ export async function start(profile, cfg) {
     surfaces() { demo = !demo; if (!demo) Object.assign(surf, { roll: 0, pitch: 0, yaw: 0, flap: 0 }); notify(); },
   };
   window.__sim = { motor, gearState, camera, controls, model, op: () => o, get flight() { return flight; } };
+  // el vuelo se prepara (aeródromo y sombreadores) cuando el visor lleva un rato quieto, así Volar abre al momento. Sólo
+  // con el avión armado y quieto: la célula de vuelo mide las ruedas y el centro de gravedad en el modelo, y medida a
+  // mitad del montaje inicial dejaba al F-14 con la cola en el suelo
+  const warm = () => {
+    if (flying) return;
+    if (timeline || exploded || !parts.every((e) => e.t < 0.02)) { setTimeout(warm, 1000); return; }
+    (window.requestIdleCallback ?? setTimeout)(() => { if (!flying && !timeline && !exploded) ensureFlight().prewarm(composer.target); }, { timeout: 3000 });
+  };
+  setTimeout(warm, 5000);
 
   function missionMach(t) {
     const legs = cfg.mission;

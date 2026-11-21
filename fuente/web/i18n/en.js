@@ -518,4 +518,6 @@ window.MW54_EN = [
   ["Ciclo combinado TBCC · SR-72, armado y en despiece", "TBCC combined cycle · SR-72, assembled and exploded"],
   ["Ciclo combinado TBCC · SR-72", "TBCC combined cycle · SR-72"],
   ["Dos motores en uno, uno encima del otro: un turbofán de la clase F100/F110 arriba y un estatorreactor de modo dual (ramjet y scramjet) abajo, con la toma y la tobera compartidas. Una compuerta divisora pasa el aire de uno a otro hacia Mach 3. Cotas estimadas a partir del concepto publicado.", "Two engines in one, one above the other: an F100/F110-class turbofan on top and a dual-mode ramjet (ramjet and scramjet) below, sharing the inlet and the nozzle. A splitter door switches the air from one to the other around Mach 3. Dimensions estimated from the published concept."],
+  ["Mover", "Pan"],
+  ["Arrastrar mueve la vista en vez de girarla", "Dragging moves the view instead of rotating it"],
 ];

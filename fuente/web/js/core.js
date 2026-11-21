@@ -7,7 +7,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { op, metal, PARTS, SPEC } from "./model.js";
 import { createFlight } from "./flight.js";
 import { createFloor } from "./floor.js";
-import { studioLights, createComposer, enrichMetal, blackbody, organicPose, disassemblyOrder, sequenceSteps, loadModel, guardContext, hangarEnvironment, compileScene, envSize } from "./look.js";
+import { studioLights, createComposer, enrichMetal, blackbody, organicPose, disassemblyOrder, sequenceSteps, loadModel, guardContext, hangarEnvironment, compileScene, envSize, panToggle } from "./look.js";
 import { createFlame } from "./flame.js";
 
 const $ = (id) => document.getElementById(id);
@@ -52,6 +52,7 @@ function homeView() {
 camera.position.copy(homeView());
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
+panToggle(controls);
 controls.target.set(0, -0.05, 0);
 controls.maxPolarAngle = Math.PI * 0.49;
 controls.minDistance = 0.25;
@@ -514,6 +515,8 @@ function stepCamera(now) {
   if (k >= 1) camTween = null;
 }
 window.__sim = { flight, motor, gearState, camera, controls, model };
+// el vuelo se prepara (aeródromo y sombreadores) cuando el visor lleva un rato quieto, así Volar abre al momento
+setTimeout(() => (window.requestIdleCallback ?? setTimeout)(() => { if (!flying) flight.prewarm(composer.target); }, { timeout: 3000 }), 5000);
 // ── bucle ──
 const clock = new THREE.Clock();
 let heatTick = 0;

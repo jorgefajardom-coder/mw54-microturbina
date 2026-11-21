@@ -625,7 +625,40 @@ export function createFlight({ scene, renderer, camera, model, op, motor, lite, 
     else { camera.fov = 32; camera.updateProjectionMatrix(); }
   }
 
+  // precalentado: al entrar en vuelo la niebla, el entorno del cielo y los materiales nuevos cambian el programa de
+  // sombreado de todo lo que hay en la escena, y el primer cuadro tardaba 1,5 s (F-22) y 2,7 s (Hawk) compilándolos.
+  // Con el visor ya quieto se construye el aeródromo, se pone la escena como en vuelo, se compila todo y se deja como
+  // estaba en el mismo paso síncrono (no se llega a dibujar ningún cuadro así); al pulsar Volar los programas ya están
+  let warmed = false;
+  // `target`: el destino donde dibuja el visor (el del posproceso), que entra en la clave de cada programa
+  function prewarm(target = null) {
+    if (warmed || world.visible) return;
+    warmed = true;
+    ground();
+    skyCube ??= bakeSky();
+    skyEnv ??= new THREE.PMREMGenerator(renderer).fromScene(skyScene, 0, 1, 20000, { size: envSize }).texture;
+    const was = { bg: scene.background, env: scene.environment, fog: scene.fog, fx: fx.visible };
+    scene.background = skyCube;
+    scene.environment = skyEnv;
+    scene.fog = new THREE.Fog(0xa9bfd4, 900, 6500);
+    world.visible = true;
+    fx.visible = true;
+    const before = renderer.getRenderTarget();
+    try {
+      renderer.setRenderTarget(target);
+      renderer.compileAsync(scene, camera).catch(() => {});   // los programas se crean aquí mismo; enlazan en paralelo
+    } finally {
+      renderer.setRenderTarget(before);
+      world.visible = false;
+      fx.visible = was.fx;
+      scene.background = was.bg;
+      scene.environment = was.env;
+      scene.fog = was.fog;
+    }
+  }
+
   return {
+    prewarm,
     enter() {
       showWorld(true);
       reset();

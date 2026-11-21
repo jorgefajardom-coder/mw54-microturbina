@@ -7,6 +7,29 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 
+// Botón «Mover»: con él puesto, arrastrar (botón izquierdo o un dedo) desplaza la vista en vez de girarla, y el botón
+// derecho gira. Va antes de Volar en la barra de escritorio y en la hoja «Más» del celular.
+export function panToggle(controls) {
+  const host = document.getElementById("controls") ?? document.getElementById("sheet");
+  if (!host || document.getElementById("pan")) return;
+  const b = document.createElement("button");
+  b.id = "pan";
+  b.type = "button";
+  b.textContent = "Mover";
+  b.title = "Arrastrar mueve la vista en vez de girarla";
+  b.setAttribute("aria-pressed", "false");
+  b.addEventListener("click", () => {
+    const on = !b.hasAttribute("data-on");
+    controls.mouseButtons.LEFT = on ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
+    controls.mouseButtons.RIGHT = on ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN;
+    controls.touches.ONE = on ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
+    b.toggleAttribute("data-on", on);
+    b.setAttribute("aria-pressed", String(on));
+  });
+  const fly = host.querySelector("#fly");
+  host.insertBefore(b, fly ?? host.querySelector("a.mw54-lang"));
+}
+
 // Carga del modelo con el decodificador Draco servido por el propio sitio (sin esperar a otro dominio). Se llama al
 // empezar, antes de montar la escena, para que la descarga corra en paralelo con todo lo demás.
 export function loadModel(url, decoder) {
