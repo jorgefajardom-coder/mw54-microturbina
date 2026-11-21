@@ -156,20 +156,34 @@ def build_sr71(M, root, meta, log=lambda msg: None):
     part("fuselaje.morro", [loft("nose", body(16000, 6000), M["skin"], uvscale=4000)], "airframe", 2, (5500, 0, 0), "Morro con la sonda y el puesto de los sensores")
     part("fuselaje.central", [loft("mid", body(6000, -6000), M["skin"], uvscale=4000)], "airframe", 0, (0, 0, 0), "Fuselaje central (tanques de JP-7)")
     part("fuselaje.trasero", [loft("aft", body(-6000, -16700), M["skin"], uvscale=4000, caps=True)], "airframe", 1, (-5000, 0, 0), "Fuselaje trasero")
-    # cabina en tándem: parabrisas y dos cúpulas que siguen el lomo
-    cockpit = []
-    for k, (x0, x1) in enumerate(((9600, 8300), (8100, 6900))):
+    # cabina en tándem como la real: el parabrisas sube empinado desde el morro, la cúpula del piloto y la del oficial
+    # de reconocimiento van seguidas sobre un mismo lomo alzado, y ese lomo se afina hacia atrás hasta la piel (antes
+    # eran dos jorobas sueltas: una burbuja de cristal y otra opaca detrás)
+    def canopy_h(x):
+        if x >= 9300:                                   # parabrisas: de 0 a 330 mm en 0,6 m
+            return 330 * smooth((9900 - x) / 600)
+        if x >= 7000:                                   # las dos cúpulas, con una leve cintura en el arco entre ellas
+            return 330 - 25 * math.exp(-((x - 8250) / 150) ** 2)
+        return 330 * smooth((x - 5400) / 1600)          # carenado que se funde con el lomo
+
+    def canopy_w(x):                                    # semiancho: más estrecho en el pie del parabrisas
+        return 300 + 90 * smooth((9900 - x) / 900)
+
+    def canopy_rows(x0, x1, step=100):
         rows = []
-        for i in range(9):
-            x = x0 - (x0 - x1) * i / 8
-            top = catmull(ST, x)
-            zt = top[4] + top[2]
-            bulge = 300 * math.sin(math.pi * i / 8) ** 0.6
-            w = top[1]
+        for x in list(range(x0, x1, -step)) + [x1]:
+            _, w, ht, _, zc = catmull(ST, x)
+            hw, h = canopy_w(x), canopy_h(x)
             # el borde de la cúpula sigue la piel del lomo (superelipse de exponente 1,5) y queda apenas por dentro
-            zb = lambda y: top[4] + top[2] * max(0.0, 1 - (2 * abs(y) / w) ** 1.5) ** (1 / 1.5)
-            rows.append([(x, 380 * math.cos(t), zb(380 * math.cos(t)) - 12 + bulge * math.sin(t) ** 0.8) for t in [math.pi * j / 16 for j in range(17)]])
-        cockpit.append(loft(f"can{k}", rows, M["glass"] if k == 0 else M["skin"], closed=False))
+            zb = lambda y: zc + ht * max(0.0, 1 - (2 * abs(y) / w) ** 1.5) ** (1 / 1.5)
+            rows.append([(x, hw * math.cos(t), zb(hw * math.cos(t)) - 12 + h * math.sin(t) ** 0.7) for t in [math.pi * j / 16 for j in range(17)]])
+        return rows
+
+    smooth = lambda u: (lambda c: c * c * (3 - 2 * c))(min(1.0, max(0.0, u)))
+    cockpit = [loft("can0", canopy_rows(9900, 8300), M["glass"], closed=False),
+               loft("can1", canopy_rows(8300, 7700), M["skin"], closed=False),
+               loft("can2", canopy_rows(7700, 7100), M["glass"], closed=False),
+               loft("can3", canopy_rows(7100, 5400), M["skin"], closed=False)]
     part("cabina", cockpit, "airframe", 30, (0, 0, 1800), "Cabina en tándem: piloto y oficial de reconocimiento")
 
     # ── aristas (chines): láminas finas desde el morro hasta el borde de ataque del ala ──

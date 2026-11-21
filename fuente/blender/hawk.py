@@ -355,13 +355,19 @@ def build_cockpit(M, part):
     fv = [fb.verts.new(p) for p in rows[0]]
     fb.faces.new(fv)
     footwell = to_object("footwell", fb, M["cockpit"], smooth=False)
-    bulkhead = box("bulkhead", (X1 - 1.5, 0, (FLOOR + TOPZ) / 2), (3, 2 * inner(X1, 60), TOPZ - FLOOR), M["cockpit"])
+    # mamparo trasero: la sección en U de la cubeta en x = X1, como el pozo de los pies (una caja del ancho a z = 60
+    # subía hasta z = 87, donde el fuselaje ya es más estrecho, y sus esquinas salían por la piel detrás del asiento)
+    bb = bmesh.new()
+    bb.faces.new([bb.verts.new(p) for p in rows[-1]])
+    bulkhead = to_object("bulkhead", bb, M["cockpit"], smooth=False)
     deck = loft("deck", [[(x, inner(x, TOPZ - 1) * f, TOPZ - 1 + 3 * (1 - f * f)) for f in (1, 0.5, 0, -0.5, -1)] for x in (X1, 330)], M["cockpit"], closed=False)
     # consolas laterales con paneles de interruptores
     consoles = []
     for xs, xe in ((536, 486), (462, 400)):
         for sgn in (1, -1):
-            yc = sgn * (inner((xs + xe) / 2, 58) - 7)
+            # el borde exterior se mide en lo alto de la consola (z = 66) y en su extremo delantero, el más estrecho: medido
+            # a media altura y en el centro, la arista superior asomaba por fuera de la piel bajo el marco de la cúpula
+            yc = sgn * (inner(xs, 66) - 7)
             consoles.append(box(f"con{xs}{sgn}", ((xs + xe) / 2, yc, 52), (xs - xe, 13, 28), M["console"], bevel=1))
             for k in range(5):
                 consoles.append(cylinder_between(f"sw{xs}{sgn}{k}", ((xs - 12 - k * 13), yc, 66), ((xs - 12 - k * 13), yc, 68.5), 1.3, M["alu"], steps=10))
@@ -370,7 +376,8 @@ def build_cockpit(M, part):
     def panel(name, x, zb, zt, w, screens, hud=False):
         tilt = 12
         obs = [box(f"{name}_board", (x, 0, (zb + zt) / 2), (3, w, zt - zb), M["console"], bevel=0.8)]
-        obs.append(box(f"{name}_hood", (x - 5, 0, zt + 1.5), (14, w + 4, 3), M["paint_dark"], bevel=1))
+        # visera: no más ancha que el fuselaje a su altura (en el tablero delantero asomaba por fuera bajo el parabrisas)
+        obs.append(box(f"{name}_hood", (x - 5, 0, zt + 1.5), (14, min(w + 4, 2 * (inner(x + 2, zt + 3) - 1)), 3), M["paint_dark"], bevel=1))
         for k, mat in enumerate(screens):
             yc = (k - (len(screens) - 1) / 2) * (w / len(screens))
             obs.append(box(f"{name}_bez{k}", (x - 2, yc, (zb + zt) / 2 + 1), (1.5, w / len(screens) - 4, zt - zb - 8), M["black"], bevel=0.6))
@@ -422,7 +429,9 @@ def build_cockpit(M, part):
         stick["hinge"] = [0.0, 1.0, 0.0]
         stick["roll"] = [1.0, 0.0, 0.0]
         set_pivot(stick, (sx, 0, FLOOR + 1.5))
-        ty = inner(x, 58) - 14   # separada de la pared para que la palanca gire sin rozarla
+        # separada de la pared para que la palanca gire sin rozarla, y con el pomo (a z ≈ 78, donde el fuselaje ya se
+        # estrecha) dentro de la piel aun con la palanca adelantada: antes el pomo del puesto delantero salía por fuera
+        ty = min(inner(x, 58) - 14, inner(x + 8, 79) - 4)
         thr = part(f"gases.{tagname}", [box(f"thb{x}", (x + 4, ty, 66.5), (14, 6, 2), M["alu"]),
                                          cylinder_between(f"thl{x}", (x + 4, ty, 66), (x + 4, ty, 74), 0.9, M["alu"], steps=10),
                                          box(f"thg{x}", (x + 4, ty - 0.5, 75.5), (4, 5, 4), M["black"], bevel=1.2)],
