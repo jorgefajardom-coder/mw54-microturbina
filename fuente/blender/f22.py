@@ -12,7 +12,7 @@ from sr72 import catmull, blade_ring, rect_duct, smooth
 
 GROUND = -2150.0
 ENG_Y = 620.0
-FAN_X = -3500.0
+FAN_X = -2500.0   # las toberas salen a 18,9 m del morro, como en el plano
 AX_Z = -150.0
 BOOM_Y = 1800.0   # eje de las vigas de cola
 
@@ -153,7 +153,7 @@ def build_f22(M, root, meta, log=lambda msg: None):
         return ob
 
     # ── fuselaje en tres tramos; la cabina es la franja superior recortada ──
-    xs = sorted(set(range(-7500, 9501, 300)) | {CAN[0], CAN[1], 3200, -4500, -7750}, reverse=True)
+    xs = sorted(set(range(-7200, 9501, 300)) | {CAN[0], CAN[1], 3200, -4500, -7400}, reverse=True)
     secs = [section(x) for x in xs]
     i3, i4 = xs.index(3200), xs.index(-4500)
     in_can = lambda i: CAN[0] >= xs[i] and xs[i + 1] >= CAN[1]
