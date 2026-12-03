@@ -309,6 +309,17 @@ def loft(name, sections, mats, closed=True, caps=False, keep=lambda i, j: True, 
         bm.faces.new(rows[-1])
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    if closed and not caps:
+        # en un tubo abierto recalc_face_normals no sabe qué lado es fuera y puede dejarlo entero del revés (el morro
+        # del SR-71, casi en punta, salía así: con las caras traseras ocultas se veía el suelo a través del fuselaje);
+        # las caras tienen que mirar lejos del centro de su sección
+        centers = [sum((Vector(p) for p in sec), Vector()) / len(sec) for sec in sections]
+        out = 0.0
+        for f in bm.faces:
+            c = f.calc_center_median()
+            out += (c - min(centers, key=lambda k: (k - c).length_squared)).dot(f.normal) * f.calc_area()
+        if out < 0:
+            bmesh.ops.reverse_faces(bm, faces=bm.faces)
     ob = to_object(name, bm, None, None, sharp=50)
     for m in mats:
         ob.data.materials.append(m)
