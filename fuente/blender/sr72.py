@@ -13,7 +13,9 @@ from mathutils import Vector
 from lib import (material, lathe, cylinder_between, box, join, tag, frame, point, TAU, to_object, empty, hull, boolean_cut, halves)
 from hawk import loft, naca_cut, panel_textures, image_of, set_pivot, hinge_nose
 
-GROUND = -2300.0
+# tren 45 cm más alto que al principio: con −2300 las góndolas, que cuelgan bajo el ala hasta la cola, tocaban la pista
+# a 7,5° de cabeceo, y el avión sólo podía tomar tierra casi plano, a más de 570 km/h; así rota hasta ~10,8°
+GROUND = -2750.0
 NOSE, TAIL = 11000.0, -10200.0
 TIP_X, HALF_SPAN = -6200.0, 5030.0
 ENGINE_X, ENGINE_Y, ENGINE_Z = 2300.0, 1600.0, -250.0

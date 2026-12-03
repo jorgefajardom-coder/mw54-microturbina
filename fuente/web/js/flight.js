@@ -86,6 +86,24 @@ export function jetAirframe({ model, parts, S, m, AR, e, cd0, vref, eye, canopy 
     }
   });
   const eyeY = Math.max(eye[1], under + 0.15);
+  // cola: el vértice que primero toca la pista al rotar sobre el tren principal, buscado en toda la malla visible menos
+  // el tren. El punto estimado de la caja quedaba en el eje y por encima de las góndolas bajas: el F-14 rozaba la pista
+  // con ellas a 8,3° y la física lo veía a 10°, el SR-72 a 7,5° y la física a 11,6°
+  const gearObjs = new Set();
+  for (const e of parts) if (/tren|gear|rueda|wheel/i.test(e.data.part + " " + (e.data.label ?? ""))) e.obj.traverse((o) => gearObjs.add(o));
+  const pivotY = lowY + cg.y;
+  let tail = null, tailA = Infinity;
+  model.traverse((o) => {
+    if (!o.isMesh || !o.visible || gearObjs.has(o)) return;
+    const pos = o.geometry.attributes.position;
+    const mtx = inv.clone().multiply(o.matrixWorld);
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(mtx);
+      if (v.x > mainX - 0.05 * L) continue;
+      const a = Math.atan2(v.y - pivotY, mainX - v.x);
+      if (a < tailA) { tailA = a; tail = v.clone(); }
+    }
+  });
   tipR.sub(cg);
   tipL.sub(cg);
   all.min.sub(cg);
@@ -96,6 +114,8 @@ export function jetAirframe({ model, parts, S, m, AR, e, cd0, vref, eye, canopy 
     new THREE.Vector3(all.min.x + 0.1 * L, all.max.y, 0),
     tipR.clone(), tipL.clone(),
   ];
+  // a los dos lados (las góndolas van en pareja); `tail` para que el aviso diga cola y no punta de ala
+  if (tail) for (const sz of [1, -1]) skin.push(Object.assign(new THREE.Vector3(tail.x, tail.y, sz * Math.abs(tail.z)).sub(cg), { tail: true }));
   const belly = [[0.75, 0], [0.3, 0], [0.45, 0.25], [0.45, -0.25]].map(([fx, fz]) => ({ p: new THREE.Vector3(all.min.x + fx * L, lowY + 0.15 * (all.max.y - lowY), fz * b * 0.5) }));
   const a = (2 * Math.PI * AR) / (2 + Math.sqrt(AR * AR + 4));
   const stall = THREE.MathUtils.degToRad(AR < 3 ? 24 : 16);
@@ -525,7 +545,7 @@ export function createFlight({ scene, renderer, camera, model, op, motor, lite, 
       const pw = tmp.copy(c).applyQuaternion(s.q).add(s.p);
       const what = ground().hit(pw);
       if (what) { crash(`choque contra ${what}`); break; }
-      if (ground().heightAt(pw.x, pw.z) - pw.y > 0.03 * L) { crash(c.z ? "una punta de ala tocó el suelo" : c.x > 0 ? "el morro contra el suelo" : "la cola contra el suelo"); break; }
+      if (ground().heightAt(pw.x, pw.z) - pw.y > 0.03 * L) { crash(c.tail ? "la cola contra el suelo" : c.z ? "una punta de ala tocó el suelo" : c.x > 0 ? "el morro contra el suelo" : "la cola contra el suelo"); break; }
     }
     // dinámica angular en ejes del cuerpo
     const Mb = M.add(Mw.applyMatrix4(Rt));
