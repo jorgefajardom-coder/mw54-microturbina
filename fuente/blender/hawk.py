@@ -713,7 +713,9 @@ def build_hawk(M, root, log=lambda msg: None):
     naxle = Vector((NOSE_X, 0, GROUND + 22))
     nose = [cylinder_between("nl", npivot, naxle + Vector((0, 0, 14)), 4.5, M["steel"], steps=20), box("nfork", (NOSE_X, 0, GROUND + 34), (10, 22, 20), M["alu"])] + wheel("nw", naxle, 22, 12)
     # el de morro sale cuando ya no están el fuselaje delantero ni su pozo (su pata entra en el pozo)
-    ob = part("tren.morro", nose, "airframe", 40, (0, 0, -160), "Tren de morro", "gear", control="gear", range=[0, 90])
+    # recoge 100°, no 90: la bisagra va sólo 14 mm por encima de la piel y la rueda mide 22 de radio, así que a 90° la
+    # rueda quedaba 7 mm fuera del morro con el tren arriba; 10° más la suben 18 mm y queda dentro del pozo
+    ob = part("tren.morro", nose, "airframe", 40, (0, 0, -160), "Tren de morro", "gear", control="gear", range=[0, 100])
     ob["hinge"] = [0.0, -1.0, 0.0]
     set_pivot(ob, npivot)
     for side in (1, -1):

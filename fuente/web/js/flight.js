@@ -156,10 +156,12 @@ export function createFlight({ scene, renderer, camera, model, op, motor, lite, 
     const tex = new THREE.CanvasTexture(cv);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = lite ? 2 : 8;
-    const runway = new THREE.Mesh(new THREE.PlaneGeometry(14 * terrain.side * (K > 1 ? 1.3 : 1), 320 * K), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85 }));
+    const runway = new THREE.Mesh(new THREE.PlaneGeometry(14 * terrain.side * (K > 1 ? 1.3 : 1), 320 * K), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }));
     runway.rotation.x = -Math.PI / 2;
     runway.rotation.z = Math.PI / 2;
-    runway.position.set(120 * K, 0.03, 0);
+    // casi a ras del suelo de la física (heightAt = 0 en toda la pista); el desplazamiento de profundidad la deja por
+    // encima del terreno sin levantarla. A 3 cm, como estaba, las ruedas del Hawk (50 mm) se hundían casi enteras en ella
+    runway.position.set(120 * K, 0.002, 0);
     runway.receiveShadow = true;
     world.add(runway);
     return terrain;
