@@ -18,8 +18,11 @@ const WHEELS = [
   { p: new THREE.Vector3(-0.04, -0.18, 0.238) },
   { p: new THREE.Vector3(-0.04, -0.18, -0.238) },
 ];
-// puntos que no deben tocar nada: morro, cola, deriva y puntas de ala (las ruedas y la panza son los que apoyan)
-const SKIN = [[0.78, -0.025, 0], [-0.8, 0.05, 0], [-0.72, 0.39, 0], [-0.12, 0.04, 0.67], [-0.12, 0.04, -0.67], [0.2, 0.19, 0]].map((p) => new THREE.Vector3(...p));
+// puntos que no deben tocar nada: morro, cola, deriva y puntas de ala (las ruedas y la panza son los que apoyan).
+// La cola son los bajos de las últimas secciones del fuselaje de blender/hawk.py (ST: x, alto, centro), medidos también
+// en la malla en vuelo: la panza en x = −0,68 es lo primero que toca, a 9,75° de cabeceo. El punto que había antes,
+// [−0,8, 0,05], quedaba 12 cm por encima de la piel y la cola visible entraba 7° en la pista sin que la física lo viera
+const SKIN = [[0.78, -0.025, 0], [-0.796, -0.045, 0], [-0.68, -0.07, 0], [-0.54, -0.066, 0], [-0.72, 0.39, 0], [-0.12, 0.04, 0.67], [-0.12, 0.04, -0.67], [0.2, 0.19, 0]].map((p) => new THREE.Vector3(...p));
 const BELLY = [[0.5, -0.07, 0], [-0.3, -0.13, 0], [-0.04, -0.045, 0.24], [-0.04, -0.045, -0.24]].map((p) => ({ p: new THREE.Vector3(...p) }));
 // el Hawk 1:7: la célula por defecto. Los jets pasan la suya (jetAirframe) con sus datos y el aeródromo a su escala.
 export const HAWK = { AC, CL, CD, CM, CR, CN, WHEELS, SKIN, BELLY, world: 1, size: 1, vref: 22, ground: 0.185, eye: [0.406, 0.1], tips: [new THREE.Vector3(-0.12, 0.04, 0.67), new THREE.Vector3(-0.12, 0.04, -0.67)] };
@@ -286,9 +289,16 @@ export function createFlight({ scene, renderer, camera, model, op, motor, lite, 
     s.hold = 0;
     s.bankHold = 0;
     s.trim = 0;
+    // todo lo que lleva memoria de un intento a otro: mandos filtrados, trayectoria sostenida, peso en ruedas y el tren
+    // ya abajo (si no, tras recoger el tren el avión reaparecía apoyado en la panza mientras las patas bajaban)
+    s.pitch = s.roll = s.yaw = 0;
+    s.brake = 0;
+    s.pathHold = 0;
+    s.wow = 1;
     s.crashed = false;
     s.crashWhy = "";
     gearState.target = 0;
+    gearState.t = 0;
     for (const t of trails) t.n = 0;
     for (const a of air) seedAir(a, false);
   }
@@ -414,7 +424,10 @@ export function createFlight({ scene, renderer, camera, model, op, motor, lite, 
     // momento de los flaps), como lo ajusta un piloto o un mando por computadora; sin él el avión bajaba solo
     const clTrim = (AC.m * G0) / Math.max(1, qbar * AC.S) - CL.flap * flap;
     s.trim += ((-CM.a * THREE.MathUtils.clamp(clTrim / CL.a, 0, CL.stall * 0.7) - CM.flap * flap) - s.trim) * Math.min(1, dt * 0.8);
-    const trim = s.onGround ? 0 : s.trim;
+    // el trim entra a medida que el ala toma el peso que cargaban las ruedas (transferencia sin salto). Antes se
+    // encendía entero en el paso en que la última rueda dejaba el suelo: en el Hawk, a 22 m/s, un tercio del recorrido
+    // del estabilizador de golpe hacia morro arriba, justo al rotar, y se apagaba y encendía si la rueda rebotaba
+    const trim = s.trim * (1 - THREE.MathUtils.clamp(s.wow ?? 1, 0, 1));
     const M = new THREE.Vector3(
       qbar * AC.S * AC.b * (CR.b * beta + CR.p * p + CR.da * da + CR.r * r),
       qbar * AC.S * AC.b * (CN.b * -beta + CN.r * r + CN.dr * dr),
@@ -442,7 +455,9 @@ export function createFlight({ scene, renderer, camera, model, op, motor, lite, 
       // caer; un tirón fijo de viraje sobraba y al nivelar el avión trepaba hasta la pérdida)
       // el ángulo de ataque extra que pide el viraje (factor de carga 1/cos del ladeo) se compensa de antemano, como un
       // mando por computadora: tira justo lo necesario para no perder altura, ni más ni menos
-      const clLevel = (AC.m * G0) / Math.max(1, kq * AC.S);
+      // CL del vuelo nivelado = m·g / (q·S); kq ya lleva la S (antes se dividía otra vez por S: ×2,9 en el Hawk y casi
+      // nada en los reactores de 50 m²)
+      const clLevel = (AC.m * G0) / Math.max(1, kq);
       const dAlpha = (clLevel * (1 / Math.max(0.45, Math.cos(bank)) - 1)) / CL.a;
       // al soltar sostiene la subida que llevaba (hasta 15°; si bajaba, nivela como siempre, que es lo que hace la
       // enderezada), con un control de ritmo de cabeceo que usa la inercia de cada avión. Antes nivelaba siempre con un
@@ -465,6 +480,7 @@ export function createFlight({ scene, renderer, camera, model, op, motor, lite, 
     Fw.y -= AC.m * G0;
     const Mw = new THREE.Vector3();
     let onGround = false;
+    let load = 0;
     const contacts = gearState.t < 0.05 ? WHEELS : BELLY;
     for (const c of contacts) {
       const rp = c.p.clone().applyQuaternion(s.q);
@@ -477,6 +493,7 @@ export function createFlight({ scene, renderer, camera, model, op, motor, lite, 
       const vel = s.v.clone().add(new THREE.Vector3().copy(s.w).applyQuaternion(s.q).cross(rp));
       // amortiguador de cada pata: rigidez y amortiguación proporcionales a la masa (misma frecuencia en todos)
       const n = Math.max(0, 1250 * MK * 7.2 * pen / L - 36 * MK * 7.2 * vel.y);
+      load += n;
       const fc = new THREE.Vector3(0, n, 0);
       // rozamiento: rodadura y freno en las ruedas, arrastre en la panza
       const fwd = new THREE.Vector3(1, 0, 0).applyQuaternion(s.q).setY(0).normalize();
@@ -523,6 +540,8 @@ export function createFlight({ scene, renderer, camera, model, op, motor, lite, 
     s.q.normalize();
     setSurfaces({ roll: s.roll, pitch: s.pitch, yaw: s.yaw, flap: s.flap });
     s.onGround = onGround;
+    // fracción del peso sobre las ruedas, filtrada (los amortiguadores rebotan): la usa el trim del paso siguiente
+    s.wow = (s.wow ?? 1) + (load / (AC.m * G0) - (s.wow ?? 1)) * Math.min(1, dt * 8);
     return { V, alpha, onGround, thrust };
   }
 
