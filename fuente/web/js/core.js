@@ -135,10 +135,14 @@ function poseControls() {
     let a = 0;
     if (c.kind === "gear") a = -c.range[1] * smooth01((gearState.t - 0.1) / 0.65);
     else if (c.kind === "door") a = -c.range[1] * smooth01((gearState.t - 0.78) / 0.22);
-    else if (c.kind === "aileron") a = surf.roll * c.range[1] * c.sign;
+    // la bisagra de flaps y alerones va de la raíz a la punta, así que su eje ya está invertido de un lado al otro: el
+    // mismo ángulo mueve los dos alerones al revés (lo que pide el alabeo) y los flaps necesitan el signo del lado para
+    // bajar los dos. Estaba al revés: al alabear subían los dos alerones y con flaps el izquierdo subía
+    // (alabeo a la derecha: alerón derecho arriba, izquierdo abajo; flaps: los dos bordes de salida abajo)
+    else if (c.kind === "aileron") a = -surf.roll * c.range[1];
     else if (c.kind === "elevator") a = surf.pitch * (surf.pitch > 0 ? c.range[1] : -c.range[0]);
     else if (c.kind === "rudder") a = surf.yaw * c.range[1];
-    else if (c.kind === "flap") a = surf.flap * c.range[1];
+    else if (c.kind === "flap") a = -surf.flap * c.range[1] * c.sign;
     // en la cabina: la palanca sigue cabeceo y alabeo, los gases la palanca del motor y los pedales el timón
     else if (c.kind === "stick") a = -surf.pitch * c.range[1];
     else if (c.kind === "throttle") a = (0.5 - motor.target) * 2 * c.range[1];

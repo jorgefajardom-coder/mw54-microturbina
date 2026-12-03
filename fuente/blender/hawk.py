@@ -651,7 +651,9 @@ def build_hawk(M, root, log=lambda msg: None):
                 row.append((wx, side * (skin_y(wx, wz) + 0.3 if y is None else y), wz))
             rows.append(row)
         ob = part(f"estabilizador.{tagname}", [loft(f"tail{side}", rows, M["paint"], caps=True)], "airframe", 66, (-120, side * 260, 0), f"Estabilizador {tagname} (monobloque)", "airframe", control="elevator", range=[-18, 14])
-        ob["hinge"] = [0.0, side * 1.0, 0.0]
+        # los dos sobre el mismo eje: es un estabilizador monobloque que cabecea entero. Con el eje invertido en cada lado
+        # (side · y), al tirar de la palanca el izquierdo subía el borde de salida y el derecho lo bajaba
+        ob["hinge"] = [0.0, 1.0, 0.0]
         set_pivot(ob, (-635, side * skin_y(-635, 75), 75))
 
     # ── deriva con la insignia horneada en su textura y el timón cortado en su bisagra ──
