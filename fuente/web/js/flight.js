@@ -363,6 +363,7 @@ export function createFlight({ scene, renderer, camera, model, op, motor, lite, 
   }
   const vb = new THREE.Vector3();
   function step(dt) {
+    if (s.crashed) return info;
     // mandos con su recorrido real y algo de inercia
     const want = (a, b) => (keys.has(a) ? 1 : 0) - (keys.has(b) ? 1 : 0);
     const clamp1 = (v) => Math.max(-1, Math.min(1, v));
@@ -540,13 +541,6 @@ export function createFlight({ scene, renderer, camera, model, op, motor, lite, 
     }
     s.v.addScaledVector(Fw, dt / AC.m);
     s.p.addScaledVector(s.v, dt);
-    // colisiones: cada punto del fuselaje y las alas contra el terreno y contra árboles, hangares y el mástil
-    for (const c of SKIN) {
-      const pw = tmp.copy(c).applyQuaternion(s.q).add(s.p);
-      const what = ground().hit(pw);
-      if (what) { crash(`choque contra ${what}`); break; }
-      if (ground().heightAt(pw.x, pw.z) - pw.y > 0.03 * L) { crash(c.tail ? "la cola contra el suelo" : c.z ? "una punta de ala tocó el suelo" : c.x > 0 ? "el morro contra el suelo" : "la cola contra el suelo"); break; }
-    }
     // dinámica angular en ejes del cuerpo
     const Mb = M.add(Mw.applyMatrix4(Rt));
     const Iw = new THREE.Vector3(AC.I.x * s.w.x, AC.I.y * s.w.y, AC.I.z * s.w.z);
@@ -561,6 +555,14 @@ export function createFlight({ scene, renderer, camera, model, op, motor, lite, 
     const dq = s.q.clone().multiply(new THREE.Quaternion(s.w.x * dt * 0.5, s.w.y * dt * 0.5, s.w.z * dt * 0.5, 0));
     s.q.x += dq.x; s.q.y += dq.y; s.q.z += dq.z; s.q.w += dq.w;
     s.q.normalize();
+    // colisiones (con la posición y la actitud ya integradas, del mismo instante): cada punto del fuselaje y las alas contra el terreno y contra árboles, hangares y el mástil
+    for (const c of SKIN) {
+      const pw = tmp.copy(c).applyQuaternion(s.q).add(s.p);
+      const what = ground().hit(pw);
+      if (what) { crash(`choque contra ${what}`); break; }
+      if (ground().heightAt(pw.x, pw.z) - pw.y > 0.03 * L) { crash(c.tail ? "la cola contra el suelo" : c.z ? "una punta de ala tocó el suelo" : c.x > 0 ? "el morro contra el suelo" : "la cola contra el suelo"); break; }
+    }
+    if (s.crashed) return { V, alpha, onGround, thrust };
     setSurfaces({ roll: s.roll, pitch: s.pitch, yaw: s.yaw, flap: s.flap });
     s.onGround = onGround;
     // fracción del peso sobre las ruedas, filtrada (los amortiguadores rebotan): la usa el trim del paso siguiente
@@ -575,7 +577,7 @@ export function createFlight({ scene, renderer, camera, model, op, motor, lite, 
   function simulate(dt, input) {
     testing = true;
     analog = input;
-    for (let i = 0; i < 8; i++) info = step(dt / 8);
+    for (let i = 0; i < 8 && !s.crashed; i++) info = step(dt / 8);
     return info;
   }
   const camPos = new THREE.Vector3(-3.4 * L, 0.9 * L, 0);
@@ -588,7 +590,7 @@ export function createFlight({ scene, renderer, camera, model, op, motor, lite, 
       acc = Math.min(acc + dt, 0.25);
       const n = Math.floor(acc * 480);
       acc -= n / 480;
-      for (let i = 0; i < n; i++) info = step(1 / 480);
+      for (let i = 0; i < n && !s.crashed; i++) info = step(1 / 480);
     }
     paintWind(dt, info);
     ground().setWind(wind, dt);
