@@ -525,7 +525,7 @@ setTimeout(() => (window.requestIdleCallback ?? setTimeout)(() => { if (!flying)
 const clock = new THREE.Clock();
 let heatTick = 0;
 function frame() {
-  const dt = Math.min(clock.getDelta(), 1 / 30);
+  const dt = Math.min(clock.getDelta(), 0.25);
   const now = performance.now() / 1000;
   if (!flying) stepTimeline(now);
   if (demoSurfaces && !flying) setSurfaces({ roll: Math.sin(now * 1.3), pitch: Math.sin(now * 0.9) * 0.8, yaw: Math.sin(now * 0.7), flap: 0.5 + 0.5 * Math.sin(now * 0.5) });

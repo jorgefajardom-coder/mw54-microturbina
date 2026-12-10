@@ -604,7 +604,7 @@ export async function start(profile, cfg) {
     profile.onStats?.({ fps, ratio });
   }
   function frame() {
-    const dt = Math.min(clock.getDelta(), 1 / 30);
+    const dt = Math.min(clock.getDelta(), 0.25);
     const now = performance.now() / 1000;
     stepTimeline(now);
     if (motor.mission) {

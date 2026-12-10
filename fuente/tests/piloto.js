@@ -49,6 +49,7 @@
   // cada 3 vuelos). El Hawk ya queda alineado con la final fija, y alargarla lo deja alto y largo en cada aproximación.
   const EX = x0 - 1.5 * dApp - (isJet ? 2 * R0 : 0);
   const results = [];
+  let kP = 0, tKey = 0;
   window.__progress = 0;
   for (let n = 0; n < N; n++) {
     F.state.cam = 'chase';
@@ -172,6 +173,11 @@
       if (brake !== (s.brake > 0)) key('b', brake);
       const pre = { vy: s.v.y, V, wz: s.w.z, pitch: pitch / D2R, agl };
       motorStep(DT);
+      if (window.__MANUAL) {
+        // teclado: el cabeceo es de todo o nada (W/S), con zona muerta y un reflejo de ~0,15 s entre decisiones
+        if (tKey <= 0) { kP = pst > 0.3 ? 1 : pst < -0.3 ? -1 : 0; tKey = 0.15; }
+        tKey -= DT; pst = kP;
+      }
       F.simulate(DT, { roll, pitch: pst, yaw, throttle: thr });
       t += DT; tPhase += DT;
       if (s.crashed) { why = `choque (${phase}): ${s.crashWhy} [antes vy ${pre.vy.toFixed(2)} V ${(pre.V * 3.6).toFixed(0)} wz ${pre.wz.toFixed(3)} cabeceo ${pre.pitch.toFixed(1)} agl ${pre.agl.toFixed(2)}]`; break; }

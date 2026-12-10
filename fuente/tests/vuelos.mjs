@@ -21,6 +21,8 @@ const total = opt("--vuelos", 100);
 const seed = opt("--semilla", 12345);
 // --celular: la interfaz de teléfono (390 × 844, terreno ligero y palancas táctiles), la misma que abre un celular
 const phone = flag("--celular");
+// --teclado: el piloto sólo cabecea con teclas (todo o nada, con reflejos), como una persona con el teclado
+const keyboard = flag("--teclado");
 const planes = args.length ? args : ["hawk", "sr71", "f22", "f14", "sr72"];
 if (args.some((a) => a.startsWith("-"))) throw new Error(`opción desconocida: ${args.join(" ")}`);
 const PORT = 8790;
@@ -42,7 +44,7 @@ try {
     // tandas de 25 para no pasar del tiempo de espera de cada evaluación; cada tanda con su propia semilla
     for (let done = 0, k = 0; done < total; k++) {
       const n = Math.min(25, total - done);
-      const start = `window.__N=${n}; window.__SEED=${seed + k * 7919}; window.__done=false; (${body}).then((t) => { window.__log = t; window.__done = true; }, (e) => { window.__log = JSON.stringify({ error: String(e.stack) }); window.__done = true; }); 'en vuelo'`;
+      const start = `window.__N=${n}; window.__SEED=${seed + k * 7919}; window.__MANUAL=${keyboard}; window.__done=false; (${body}).then((t) => { window.__log = t; window.__done = true; }, (e) => { window.__log = JSON.stringify({ error: String(e.stack) }); window.__done = true; }); 'en vuelo'`;
       const steps = [["until", "window.__sim && window.__sim.model", 60000], ["wait", plane === "hawk" ? 4000 : 14000],
         ["eval", "document.getElementById('fly').click(); 'f'"], ["wait", 2000], ["eval", start], ["until", "window.__done", 900000], ["eval", "window.__log"]];
       const file = join(tmp, `${plane}-${k}.json`);

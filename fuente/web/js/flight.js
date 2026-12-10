@@ -554,7 +554,8 @@ export function createFlight({ scene, renderer, camera, model, op, motor, lite, 
     s.w.x += ((Mb.x - gyro.x) / AC.I.x) * dt;
     s.w.y += ((Mb.y - gyro.y) / AC.I.y) * dt;
     s.w.z += ((Mb.z - gyro.z) / AC.I.z) * dt;
-    if (onGround) s.w.multiplyScalar(0.995);
+    // 0,995 por subpaso de 1/480 s, expresado por segundo para que no cambie con la frecuencia de integración
+    if (onGround) s.w.multiplyScalar(Math.pow(0.995, dt * 480));
     // la velocidad angular va en ejes del avión, así que se compone por la derecha (q·ω); compuesta por la izquierda
     // se aplicaba en ejes de mundo y en viraje el cabeceo se volvía guiñada y el avión entraba en barrena
     const dq = s.q.clone().multiply(new THREE.Quaternion(s.w.x * dt * 0.5, s.w.y * dt * 0.5, s.w.z * dt * 0.5, 0));
@@ -578,11 +579,16 @@ export function createFlight({ scene, renderer, camera, model, op, motor, lite, 
     return info;
   }
   const camPos = new THREE.Vector3(-3.4 * L, 0.9 * L, 0);
+  let acc = 0;
   function update(dt) {
     if (s.crashed) { $hud(`<b>Accidente</b> · ${s.crashWhy}<br>${isTouch() ? "Reinicio" : "R"} para volver a la pista`); return; }
     if (!testing) {
       analog = pad?.read() ?? null;
-      for (let i = 0; i < 8; i++) info = step(dt / 8);
+      // paso fijo de 1/480 s con acumulador: la física no depende de los FPS y no se descarta tiempo si el dibujo va lento
+      acc = Math.min(acc + dt, 0.25);
+      const n = Math.floor(acc * 480);
+      acc -= n / 480;
+      for (let i = 0; i < n; i++) info = step(1 / 480);
     }
     paintWind(dt, info);
     ground().setWind(wind, dt);
